@@ -127,3 +127,14 @@ def test_uuid_tirets_et_soulignes():
     assert UUID_T not in sans_secret("formation." + UUID_T)
     assert "0f1e2d3c_4b5a" not in sans_secret("formation." + UUID_T.replace("-", "_"))
     assert sans_secret({"schema": "formation." + UUID_T}) == {"schema": "formation.***"}
+
+
+def test_hote_multi_etiquettes_et_majuscules():
+    assert "dbc-1" not in sans_secret("https://foo.dbc-1.cloud." + "databricks.com/x")
+    assert "DBC-1" not in sans_secret("https://DBC-1.CLOUD." + "DATABRICKS.COM/x")
+
+
+def test_dapi_dose_casse_et_underscore():
+    assert "0123456789abcdef0123" not in sans_secret("x_" + "dapi" + "0123456789abcdef0123456789abcdef")
+    assert "0123456789ABCDEF0123" not in sans_secret("DAPI" + "0123456789ABCDEF0123456789ABCDEF")
+    assert "0123456789abcdef" not in sans_secret("Dose" + "0123456789abcdef")

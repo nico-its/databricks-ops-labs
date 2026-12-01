@@ -1,7 +1,7 @@
 """Scan de confidentialité : aucune valeur ITS ni jeton dans les fichiers suivis par Git.
 
 Usage : python3 outils/scan_depot.py [fichier ...] | --stdin
-Sortie : 0 propre, 6 trouvaille. Valeurs fictives tolérées : celles écrites dans config.exemple.toml.
+Sortie : 0 propre, 6 trouvaille, 7 fichier explicite illisible. Valeurs fictives : liste FACTICES.
 """
 import re
 import subprocess
@@ -14,12 +14,17 @@ from journal import journal  # noqa: E402
 from sans_secret import DATABRICKS, JWT, PEM_DEBUT, PREFIXES  # noqa: E402
 
 RACINE = Path(__file__).resolve().parent.parent
-EXEMPLE = RACINE / "config.exemple.toml"
-MOTIFS = {
-    "secret": [PREFIXES, JWT, PEM_DEBUT, DATABRICKS],
-    "its": [re.compile(r"[\w.+-]+@itsgroup\.com", re.I)],
-    "compte": [re.compile(r"account\w*\W{0,5}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)],
-}
+# Valeurs fictives de config.exemple.toml : seules tolérées (comparaison exacte, casse ignorée).
+FACTICES = {"dbc-1a2b3c4d-5e6f.cloud.databricks.com", "00000000-1111-2222-3333-444444444444"}
+ITS = re.compile(r"[\w.+-]+@(?:[\w-]+\.)*itsgroup\.com", re.I)
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+# UUID à 40 caractères au plus après « account », fin de ligne et ligne suivante comprises.
+COMPTE = re.compile(r"account.{0,40}?" + UUID.pattern, re.I | re.S)
+# (catégorie, motif, exemptable) : seuls PEM/JWT/AKIA… du fichier de jeux d'essai sont exemptables.
+REGLES = [("secret", PREFIXES, True), ("secret", JWT, True), ("secret", PEM_DEBUT, True),
+          ("secret", DATABRICKS, False), ("its", ITS, False), ("compte", COMPTE, False)]
+# Jeux d'essai de faux secrets (clés PEM, JWT, AKIA) : chemin exact relatif au dépôt.
+FIXTURE = "tests/test_sans_secret.py"
 
 
 class Trouvaille(NamedTuple):
@@ -28,24 +33,30 @@ class Trouvaille(NamedTuple):
     motif: str
 
 
-def _factices() -> str:
-    return EXEMPLE.read_text() if EXEMPLE.exists() else ""
+def _relatif(chemin: str) -> str:
+    try:
+        return Path(chemin).resolve().relative_to(RACINE.resolve()).as_posix()
+    except ValueError:
+        return chemin
 
 
-# Jeux d'essai de faux secrets (clés PEM, JWT) : exclus de la catégorie « secret » seulement.
-FIXTURES_SECRETS = ("tests/test_sans_secret.py",)
+def _valeur(cat: str, m: re.Match) -> str:
+    return UUID.findall(m.group())[-1] if cat == "compte" else m.group()
 
 
 def _scanner_texte(chemin: str, texte: str) -> list[Trouvaille]:
-    factices = _factices()
-    trouvees = []
-    for n, ligne in enumerate(texte.splitlines(), 1):
-        for nom, motifs in MOTIFS.items():
-            if nom == "secret" and chemin.endswith(FIXTURES_SECRETS):
+    """`chemin` = "<stdin>" : le chemin suit les en-têtes `+++ b/…` d'un `git log -p`."""
+    trouvees, courant, lignes = [], chemin, texte.splitlines()
+    for n, ligne in enumerate(lignes, 1):
+        if chemin == "<stdin>" and ligne.startswith("+++ "):
+            courant = ligne[4:].removeprefix("b/")
+        fenetre = ligne + "\n" + lignes[n] if n < len(lignes) else ligne
+        for cat, motif, exemptable in REGLES:
+            if exemptable and _relatif(courant) == FIXTURE:
                 continue
-            for motif in motifs:
-                if any(m.group() not in factices for m in motif.finditer(ligne)):
-                    trouvees.append(Trouvaille(chemin, n, nom))
+            cible = fenetre if cat == "compte" else ligne
+            if any(_valeur(cat, m).lower() not in FACTICES for m in motif.finditer(cible)):
+                trouvees.append(Trouvaille(chemin, n, cat))
     return trouvees
 
 
@@ -66,14 +77,25 @@ def _suivis() -> list[Path]:
 
 
 def main(argv: list[str]) -> int:
+    illisibles = 0
     if "--stdin" in argv:
         trouvees = _scanner_texte("<stdin>", sys.stdin.read())
+    elif argv:
+        lisibles = []
+        for a in argv:
+            try:
+                Path(a).read_text()
+                lisibles.append(Path(a))
+            except (OSError, UnicodeDecodeError):
+                journal("scan", f"{a} illisible")
+                illisibles += 1
+        trouvees = scanner(lisibles)
     else:
-        trouvees = scanner([Path(a) for a in argv] or _suivis())
+        trouvees = scanner(_suivis())
     for t in trouvees:  # jamais la valeur trouvée
         journal("scan", f"{t.chemin} ligne {t.ligne} motif {t.motif}")
     journal("scan", f"{len(trouvees)} trouvaille(s)")
-    return 6 if trouvees else 0
+    return 6 if trouvees else 7 if illisibles else 0
 
 
 if __name__ == "__main__":

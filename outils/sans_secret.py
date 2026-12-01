@@ -26,8 +26,9 @@ JWT = re.compile(r"(?<![\w-])eyJ[\w-]*\.[\w-]+\.[\w-]*")
 PREFIXES = re.compile(r"\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,255}"
                       r"|xox[abpr]-[\w-]{10,255}|sk-[\w-]{20,255})\b")
 # Identifiants Databricks. dose : au moins 8 hex, pour ne pas toucher le mot « dose ».
-DATABRICKS = re.compile(r"\bdapi[0-9a-f]{32}\b|\bdose[0-9a-f]{8,}\b"
-                        r"|(?<![\w.-])[a-z0-9-]{1,100}\.cloud\.databricks\.com\b")
+# Hôte : jusqu'à 5 étiquettes (bornes : coût linéaire), majuscules admises.
+DATABRICKS = re.compile(r"(?<![A-Za-z0-9])dapi[0-9a-f]{32}|(?<![A-Za-z0-9])dose[0-9a-f]{8,}"
+                        r"|(?<![\w-])(?:[a-z0-9-]{1,63}\.){1,5}cloud\.databricks\.com\b", re.I)
 UUID = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{8}([-_])[0-9a-fA-F]{4}\1[0-9a-fA-F]{4}\1"
                   r"[0-9a-fA-F]{4}\1[0-9a-fA-F]{12}(?![0-9a-fA-F])")
 

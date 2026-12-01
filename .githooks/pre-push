@@ -1,3 +1,10 @@
 #!/bin/sh
-# Bloque le push si le scan de confidentialité trouve une valeur ITS ou un secret.
-exec python3 outils/scan_depot.py
+# Bloque le push si le scan trouve une valeur ITS ou un secret : arbre de travail, puis commits poussés.
+python3 outils/scan_depot.py || exit $?
+zero=0000000000000000000000000000000000000000
+while read -r _ lsha _ rsha; do
+  [ "$lsha" = "$zero" ] && continue # suppression de branche
+  if [ "$rsha" = "$zero" ]; then plage="$lsha --not --remotes"; else plage="$rsha..$lsha"; fi
+  # shellcheck disable=SC2086
+  git log -p $plage | python3 outils/scan_depot.py --stdin || exit $?
+done
