@@ -19,7 +19,7 @@ _version_ok = False  # vérifiée une fois par processus
 class Resultat:
     """Code de sortie (0 ok, 1 échec, 3 délai, 4 droits, 5 dépendance), lignes, message filtré."""
     code: int
-    lignes: list[list[str]]
+    lignes: list[list[str | None]]
     message: str
 
 
@@ -27,20 +27,35 @@ class _Delai(Exception):
     pass
 
 
-def _fin(code: int, message: str = "", lignes: list[list[str]] | None = None) -> Resultat:
+class _Inattendu(Exception):
+    """Réponse de la CLI hors format attendu (code 7)."""
+
+
+def _fin(code: int, message: str = "", lignes: list[list[str | None]] | None = None) -> Resultat:
     message = sans_secret(message)
     if message:
         journal(OUTIL, message)
     return Resultat(code, lignes or [], message)
 
 
-def _classer(texte: str) -> int:
-    """Code de sortie d'une erreur de la CLI ou de la Statement API."""
-    if "PERMISSION_DENIED" in texte or "[INSUFFICIENT_PERMISSIONS]" in texte:
+def _classer(code_err: str, message: str) -> int:
+    """Code de sortie : classe SQL entre crochets en tête de `message`, ou `PERMISSION_DENIED`."""
+    if code_err == "PERMISSION_DENIED" or re.match(r"\s*\[INSUFFICIENT_PERMISSIONS\]", message):
         return 4
-    if re.search(r"\[(TABLE_OR_VIEW_NOT_FOUND|SCHEMA_NOT_FOUND)\]", texte):
+    if re.match(r"\s*\[(TABLE_OR_VIEW_NOT_FOUND|SCHEMA_NOT_FOUND)\]", message):
         return 5
     return 1
+
+
+def _classer_texte(texte: str) -> int:
+    """Comme _classer, sur un texte d'erreur de la CLI (JSON d'erreur REST ou texte brut)."""
+    try:
+        e = json.loads(texte)
+        if isinstance(e, dict):
+            return _classer(str(e.get("error_code", "")), str(e.get("message", "")))
+    except ValueError:
+        pass
+    return _classer("", texte)
 
 
 def _lancer(args: list[str], delai: float) -> subprocess.CompletedProcess:
@@ -68,46 +83,76 @@ def _verifier_version() -> Resultat | None:
 
 
 def _json(args: list[str], profil: str, delai: float) -> dict:
-    """Appel CLI, sortie JSON ; lève _Delai, ou ValueError(texte d'erreur) si échec."""
+    """Appel CLI, sortie JSON objet ; lève _Delai, ValueError(texte d'erreur) ou _Inattendu."""
     p = _lancer([*args, "-p", profil], delai)
     if p.returncode != 0:
         raise ValueError((p.stdout + p.stderr).strip() or f"code {p.returncode}")
     try:
-        return json.loads(p.stdout)
+        r = json.loads(p.stdout)
     except ValueError as e:
-        raise ValueError(f"sortie non JSON: {p.stdout[:200]}") from e
+        raise _Inattendu(f"sortie non JSON: {p.stdout[:200]}") from e
+    if not isinstance(r, dict):
+        raise _Inattendu(f"objet JSON attendu, reçu {type(r).__name__}")
+    return r
+
+
+def _cle(d: dict, cle: str):
+    if cle not in d:
+        raise _Inattendu(f"clé '{cle}'")
+    return d[cle]
+
+
+def _inattendu(e: _Inattendu) -> Resultat:
+    return _fin(7, f"réponse CLI inattendue : {e}")
 
 
 def executer_cmd(profil: str, args: list[str], delai: int = 180) -> Resultat:
-    """Lance `databricks <args> -p <profil>` ; `lignes == [[sortie]]`."""
+    """Lance `databricks <args> -p <profil>` ; `lignes == [[sortie]]`. Une relance sur délai."""
     if (echec := _verifier_version()):
         return echec
-    try:
-        p = _lancer([*args, "-p", profil], delai)
-    except _Delai:
-        return _fin(3, f"délai de {delai} s dépassé")
-    if p.returncode != 0:
-        texte = (p.stdout + p.stderr).strip()
-        return _fin(_classer(texte), texte)
-    return Resultat(0, [[p.stdout.strip()]], "")
+    for essai in (1, 2):
+        try:
+            p = _lancer([*args, "-p", profil], delai)
+        except _Delai:
+            journal(OUTIL, f"délai dépassé (essai {essai}/2)")
+            continue
+        if p.returncode != 0:
+            texte = (p.stdout + p.stderr).strip()
+            return _fin(_classer_texte(texte), texte)
+        return Resultat(0, [[p.stdout.strip()]], "")
+    return _fin(3, f"délai de {delai} s dépassé deux fois")
+
+
+def _statut(r: dict) -> dict:
+    statut = _cle(r, "status")
+    if not isinstance(statut, dict):
+        raise _Inattendu("'status' n'est pas un objet")
+    return statut
 
 
 def _statement(profil: str, warehouse_id: str, sql: str, delai: float) -> Resultat:
     fin = time.monotonic() + delai
     corps = json.dumps({"warehouse_id": warehouse_id, "statement": sql, "wait_timeout": "50s"})
     r = _json(["api", "post", "/api/2.0/sql/statements", "--json", corps], profil, delai)
-    while r.get("status", {}).get("state") in ("PENDING", "RUNNING"):
+    id_ = _cle(r, "statement_id")
+    while _statut(r).get("state") in ("PENDING", "RUNNING"):
         if time.monotonic() >= fin:
             raise _Delai
         time.sleep(2)
-        r = _json(["api", "get", f"/api/2.0/sql/statements/{r['statement_id']}"], profil,
-                  max(fin - time.monotonic(), 1))
-    statut = r.get("status", {})
+        r = _json(["api", "get", f"/api/2.0/sql/statements/{id_}"], profil, max(fin - time.monotonic(), 1))
+    statut = _statut(r)
     if statut.get("state") == "SUCCEEDED":
-        return Resultat(0, r.get("result", {}).get("data_array", []), "")
+        res = r.get("result", {})
+        if not isinstance(res, dict):
+            raise _Inattendu("'result' n'est pas un objet")
+        if res.get("next_chunk_internal_link"):
+            return _fin(7, "résultat tronqué : plus d'un bloc")
+        return Resultat(0, res.get("data_array", []), "")
     err = statut.get("error", {})
-    texte = f"{err.get('error_code', '')} {err.get('message', statut.get('state'))}"
-    return _fin(_classer(texte), texte)
+    if not isinstance(err, dict):
+        raise _Inattendu("'status.error' n'est pas un objet")
+    message = str(err.get("message", statut.get("state")))
+    return _fin(_classer(str(err.get("error_code", "")), message), message)
 
 
 def executer_sql(profil: str, warehouse_id: str, sql: str, delai: int = 180) -> Resultat:
@@ -119,37 +164,68 @@ def executer_sql(profil: str, warehouse_id: str, sql: str, delai: int = 180) -> 
             return _statement(profil, warehouse_id, sql, delai)
         except _Delai:
             journal(OUTIL, f"délai SQL dépassé (essai {essai}/2)")
+        except _Inattendu as e:
+            return _inattendu(e)
         except ValueError as e:
             texte = str(e)
-            return _fin(_classer(texte), texte)
+            return _fin(_classer_texte(texte), texte)
     return _fin(3, f"délai de {delai} s dépassé deux fois")
+
+
+def _annuler(profil: str, run_id) -> None:
+    """Annule le run (au mieux, sans relance) pour ne pas laisser tourner du serverless."""
+    journal(OUTIL, f"annulation du run {run_id}")
+    try:
+        p = _lancer(["jobs", "cancel-run", str(run_id), "-p", profil], 60)
+        if p.returncode != 0:
+            journal(OUTIL, f"annulation du run {run_id} échouée: {(p.stdout + p.stderr).strip()}")
+    except (_Delai, OSError) as e:
+        journal(OUTIL, f"annulation du run {run_id} échouée: {type(e).__name__}")
 
 
 def executer_notebook(profil: str, chemin_workspace: str, parametres: dict[str, str],
                       delai: int = 600) -> Resultat:
-    """Soumet un run serverless du notebook, attend l'état terminal ; `lignes == [[sortie]]`."""
+    """Soumet un run serverless du notebook, attend l'état terminal ; `lignes == [[sortie]]`.
+
+    Pas de relance sur délai : le run est annulé (au mieux) et le code est 3.
+    """
     if (echec := _verifier_version()):
         return echec
     fin = time.monotonic() + delai
     corps = json.dumps({"run_name": "labs-outils", "tasks": [{"task_key": "c", "notebook_task": {
         "notebook_path": chemin_workspace, "base_parameters": parametres}}]})
+    run_id = None
     try:
-        run_id = _json(["jobs", "submit", "--no-wait", "-o", "json", "--json", corps], profil, 60)["run_id"]
+        run_id = _cle(_json(["jobs", "submit", "--no-wait", "-o", "json", "--json", corps], profil, 60),
+                      "run_id")
         while True:
             run = _json(["jobs", "get-run", str(run_id), "-o", "json"], profil, 60)
             etat = run.get("state", {})
+            if not isinstance(etat, dict):
+                raise _Inattendu("'state' n'est pas un objet")
             if etat.get("life_cycle_state") in {"TERMINATED"} | ETATS_ECHEC:
                 break
             if time.monotonic() >= fin:
+                _annuler(profil, run_id)
                 return _fin(3, f"run {run_id} non terminé après {delai} s")
             time.sleep(SONDAGE_NOTEBOOK)
         resultat = etat.get("result_state") or etat["life_cycle_state"]
         if etat["life_cycle_state"] != "TERMINATED" or resultat != "SUCCESS":
             return _fin(1, f"run {run_id} {resultat}: {etat.get('state_message', '')}")
-        sortie = _json(["jobs", "get-run-output", str(run["tasks"][0]["run_id"]), "-o", "json"], profil, 60)
-        return Resultat(0, [[sortie.get("notebook_output", {}).get("result", "")]], "")
+        taches = _cle(run, "tasks")
+        if not isinstance(taches, list) or not taches or not isinstance(taches[0], dict):
+            raise _Inattendu("clé 'tasks' vide ou mal formée")
+        sortie = _json(["jobs", "get-run-output", str(_cle(taches[0], "run_id")), "-o", "json"], profil, 60)
+        res = sortie.get("notebook_output", {})
+        if not isinstance(res, dict):
+            raise _Inattendu("'notebook_output' n'est pas un objet")
+        return Resultat(0, [[res.get("result", "")]], "")
     except _Delai:
+        if run_id is not None:
+            _annuler(profil, run_id)
         return _fin(3, "délai dépassé pendant l'appel CLI")
-    except (ValueError, KeyError) as e:
+    except _Inattendu as e:
+        return _inattendu(e)
+    except ValueError as e:
         texte = str(e)
-        return _fin(_classer(texte), texte)
+        return _fin(_classer_texte(texte), texte)

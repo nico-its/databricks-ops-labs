@@ -110,3 +110,80 @@ def test_notebook_failed(scenario):
     scenario([{"args_contient": "submit", "stdout": '{"run_id": 7}'}, _run("TERMINATED", "FAILED")])
     r = cli.executer_notebook("p", "/n", {})
     assert r.code == 1 and "FAILED" in r.message
+
+
+def _appels(tmp_path):
+    return json.loads((tmp_path / "scenario.json").read_text())
+
+
+def test_notebook_timeout_annule_le_run(scenario, tmp_path):
+    scenario([{"args_contient": "submit", "stdout": '{"run_id": 7}'}, _run("RUNNING", None),
+              {"args_contient": "cancel-run 7"}])
+    r = cli.executer_notebook("p", "/n", {}, delai=0)
+    assert r.code == 3
+    assert _appels(tmp_path) == []  # cancel-run consommé
+
+
+@pytest.mark.parametrize("etat,res", [("TERMINATED", "TIMEDOUT"), ("INTERNAL_ERROR", None)])
+def test_notebook_etats_en_echec(scenario, etat, res):
+    scenario([{"args_contient": "submit", "stdout": '{"run_id": 7}'}, _run(etat, res)])
+    r = cli.executer_notebook("p", "/n", {})
+    assert r.code == 1 and (res or etat) in r.message
+
+
+def test_notebook_sans_tasks(scenario):
+    scenario([{"args_contient": "submit", "stdout": '{"run_id": 7}'},
+              {"args_contient": "get-run ", "stdout": json.dumps(
+                  {"state": {"life_cycle_state": "TERMINATED", "result_state": "SUCCESS"}})}])
+    r = cli.executer_notebook("p", "/n", {})
+    assert r.code == 7 and r.message.startswith("réponse CLI inattendue : ") and "tasks" in r.message
+
+
+def test_cmd_relance_sur_delai(scenario):
+    scenario([{"args_contient": "jobs", "dort": 3}, {"args_contient": "jobs", "stdout": "ok\n"}])
+    assert cli.executer_cmd("p", ["jobs", "list"], delai=0.3) == cli.Resultat(0, [["ok"]], "")
+    cli._version_ok = False
+    scenario([{"args_contient": "jobs", "dort": 3}] * 2)
+    assert cli.executer_cmd("p", ["jobs", "list"], delai=0.3).code == 3
+
+
+def test_cmd_code_non_nul(scenario):
+    scenario([{"args_contient": "jobs", "code": 1, "stdout": "boom"}])
+    r = cli.executer_cmd("p", ["jobs", "list"])
+    assert r.code == 1 and r.message == "boom"
+
+
+@pytest.mark.parametrize("stdout", ['{"status": {"state": "SUCCEEDED"}}', '{"statement_id": "s1"}',
+                                    '[1]', 'pas du json',
+                                    '{"statement_id": "s1", "status": {"state": "SUCCEEDED"}, "result": null}'])
+def test_sql_reponse_inattendue(scenario, stdout):
+    scenario([{"args_contient": "sql/statements", "stdout": stdout}])
+    r = cli.executer_sql("p", "wh", "select 1")
+    assert r.code == 7 and "réponse CLI inattendue" in r.message
+
+
+def test_sql_succes_sans_result(scenario):
+    scenario([{"args_contient": "sql/statements", "stdout": json.dumps(
+        {"statement_id": "s1", "status": {"state": "SUCCEEDED"}})}])
+    assert cli.executer_sql("p", "wh", "select 1") == cli.Resultat(0, [], "")
+
+
+def test_sql_resultat_tronque(scenario):
+    scenario([{"args_contient": "sql/statements", "stdout": json.dumps(
+        {"statement_id": "s1", "status": {"state": "SUCCEEDED"},
+         "result": {"data_array": [["1"]], "next_chunk_internal_link": "/x"}})}])
+    r = cli.executer_sql("p", "wh", "select 1")
+    assert r.code == 7 and r.message == "résultat tronqué : plus d'un bloc"
+
+
+def test_classe_ailleurs_que_en_tete_ignoree(scenario):
+    scenario([_erreur("BAD_REQUEST", "Failed: [INSUFFICIENT_PERMISSIONS] plus loin")])
+    assert cli.executer_sql("p", "wh", "select 1").code == 1
+
+
+def test_version_verifiee_une_fois(scenario, tmp_path):
+    scenario([{"args_contient": "jobs", "stdout": "a"}, {"args_contient": "jobs", "stdout": "b"}])
+    cli.executer_cmd("p", ["jobs", "list"])
+    cli.executer_cmd("p", ["jobs", "list"])
+    assert not any("--version" in e["args_contient"] for e in _appels(tmp_path))
+    # VERSION consommée une seule fois : une 2e lecture aurait échoué (code 99)

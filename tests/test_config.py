@@ -22,3 +22,18 @@ def test_config_cle_manquante(tmp_path):
     p.write_text(json.dumps({k: v for k, v in COMPLETE.items() if k != "warehouse_id"}))
     with pytest.raises(ErreurFormat):
         charger_config(p)
+
+
+def test_config_racine_pas_objet(tmp_path):
+    p = tmp_path / "c.json"
+    p.write_text("[1]")
+    with pytest.raises(ErreurFormat):
+        charger_config(p)
+
+
+@pytest.mark.parametrize("val", ["a", ["a", 1], None])
+def test_config_apprenants_mal_formes(tmp_path, val):
+    p = tmp_path / "c.json"
+    p.write_text(json.dumps({**COMPLETE, "apprenants": val}))
+    with pytest.raises(ErreurFormat):
+        charger_config(p)

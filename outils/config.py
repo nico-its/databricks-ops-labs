@@ -32,7 +32,12 @@ def charger_config(chemin: Path) -> Config:
         brut = json.loads(Path(chemin).read_text())
     except (OSError, ValueError) as e:
         raise ErreurFormat(f"config illisible: {e}") from e
+    if not isinstance(brut, dict):
+        raise ErreurFormat("config: objet JSON attendu")
     manque = [f.name for f in fields(Config) if f.name not in brut]
     if manque:
         raise ErreurFormat(f"clés manquantes: {', '.join(manque)}")
+    a = brut["apprenants"]
+    if not isinstance(a, list) or not all(isinstance(x, str) for x in a):
+        raise ErreurFormat("config: 'apprenants' doit être une liste de chaînes")
     return Config(**{f.name: brut[f.name] for f in fields(Config)})
