@@ -107,7 +107,10 @@ def _inattendu(e: _Inattendu) -> Resultat:
 
 
 def executer_cmd(profil: str, args: list[str], delai: int = 180) -> Resultat:
-    """Lance `databricks <args> -p <profil>` ; `lignes == [[sortie]]`. Une relance sur délai."""
+    """Lance `databricks <args> -p <profil>` ; `lignes == [[sortie]]`. Une relance sur délai.
+
+    N'y passer que des commandes relançables : un délai déclenche une seconde exécution.
+    """
     if (echec := _verifier_version()):
         return echec
     for essai in (1, 2):

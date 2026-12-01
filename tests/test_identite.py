@@ -11,7 +11,6 @@ def test_slug_python_egal_sql():
     entrees = ["jean-luc.dupont@x.fr", "A.B@x.fr", "abc@x.fr", UUID_F]
     attendu = ["jean_luc_dupont", "a_b", "abc", "0f1e2d3c_aaaa_bbbb_cccc_dddddddddddd"]
     assert [slug(e) for e in entrees] == attendu
-    pass
 
 
 def test_slug_sql_cite_current_user():

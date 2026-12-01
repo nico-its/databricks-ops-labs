@@ -37,6 +37,7 @@ def scenario(tmp_path, monkeypatch):
     monkeypatch.setattr(cli.time, "sleep", lambda s: None)
     fichier = tmp_path / "scenario.json"
     monkeypatch.setenv("FAUX_DATABRICKS_SCENARIO", str(fichier))
+    monkeypatch.setenv("FAUX_DATABRICKS_LOG", str(tmp_path / "appels.log"))
 
     def poser(entrees, version=True):
         fichier.write_text(json.dumps(([VERSION] if version else []) + entrees))
@@ -182,8 +183,9 @@ def test_classe_ailleurs_que_en_tete_ignoree(scenario):
 
 
 def test_version_verifiee_une_fois(scenario, tmp_path):
-    scenario([{"args_contient": "jobs", "stdout": "a"}, {"args_contient": "jobs", "stdout": "b"}])
-    cli.executer_cmd("p", ["jobs", "list"])
-    cli.executer_cmd("p", ["jobs", "list"])
-    assert not any("--version" in e["args_contient"] for e in _appels(tmp_path))
-    # VERSION consommée une seule fois : une 2e lecture aurait échoué (code 99)
+    scenario([{"args_contient": "jobs", "stdout": "a"}, {"args_contient": "jobs", "stdout": "b"},
+              VERSION])  # 2e VERSION en réserve : une re-vérification ne ferait pas échouer l'appel
+    assert cli.executer_cmd("p", ["jobs", "list"]).code == 0
+    assert cli.executer_cmd("p", ["jobs", "list"]).code == 0
+    appels = (tmp_path / "appels.log").read_text().splitlines()
+    assert sum("--version" in a for a in appels) == 1

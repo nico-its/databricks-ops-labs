@@ -13,6 +13,9 @@ chemin = os.environ["FAUX_DATABRICKS_SCENARIO"]
 with open(chemin) as f:
     scenario = json.load(f)
 vu = " ".join(sys.argv[1:])
+if "FAUX_DATABRICKS_LOG" in os.environ:
+    with open(os.environ["FAUX_DATABRICKS_LOG"], "a") as f:
+        f.write(vu + "\n")
 for i, e in enumerate(scenario):
     if e.get("args_contient", "") in vu:
         del scenario[i]
