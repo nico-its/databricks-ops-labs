@@ -1,0 +1,10 @@
+# Copier en config.local.toml (ignoré par Git) et y mettre les vraies valeurs.
+# Valeurs fictives reconnues par le scan de confidentialité (outils/scan_depot.py) :
+#   dbc-1a2b3c4d-5e6f.cloud.databricks.com
+#   00000000-1111-2222-3333-444444444444
+profil_formateur = "formateur"
+profil_wu = "wu"
+email_wu = "prenom.nom@exemple.fr"
+warehouse_id = "0000000000000000"
+apprenants = ["prenom.nom@exemple.fr"]
+depot_public = "https://github.com/nico-its/databricks-ops-labs"

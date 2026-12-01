@@ -1,0 +1,3 @@
+#!/bin/sh
+# Bloque le push si le scan de confidentialité trouve une valeur ITS ou un secret.
+exec python3 outils/scan_depot.py
