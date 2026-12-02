@@ -161,6 +161,14 @@ def test_notebook_qualifie_la_sortie():
     assert "formation.{schema}.l07_sortie" in nb and " {schema}.l07_sortie" not in nb
 
 
+def test_reinitialiser_supprime_depot_negatif_shared(ws):
+    cfg = _cfg(["x@x.fr"])
+    preparer.preparer(cfg, "s")
+    ws.repos = [{"id": 5, "url": DEPOT, "path": "/Shared/l08-x"}, {"id": 6, "url": DEPOT, "path": "/Shared/l08-y"}]
+    preparer.reinitialiser(cfg, "x@x.fr")
+    assert [a for a in ws.appels if a.startswith("repos delete")] == ["repos delete 5"]
+
+
 def test_reinitialiser_ignore_depot_d_un_homonyme(ws):
     cfg = _cfg(["a@x.fr"])
     preparer.preparer(cfg, "s")

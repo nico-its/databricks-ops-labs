@@ -187,6 +187,27 @@ def preparer(cfg: Config, session: str) -> int:
         return e.code
 
 
+def _dossiers_git(cfg: Config, dossier: str) -> list[dict]:
+    """Dossiers Git directs de `dossier` ; `repos list` rend [] sur certains workspaces, d'où `workspace list`."""
+    r = executer_cmd(cfg.profil_formateur, ["workspace", "list", dossier, "-o", "json"])
+    objets = json.loads(r.lignes[0][0] or "[]") if r.code == 0 and r.lignes else []
+    return [o for o in objets if (o.get("directory_info") or {}).get("is_git_folder")]
+
+
+def _supprimer_depots(cfg: Config, email: str, s: str) -> None:
+    """Supprime le dossier Git de l'apprenant (même URL que depot_public) et le négatif de L08 sous /Shared."""
+    url = cfg.depot_public.rstrip("/").removesuffix(".git")
+    for o in _dossiers_git(cfg, f"/Users/{email}"):
+        r = _json(cfg, "repos", "get", str(o["object_id"]), "-o", "json")
+        if r.get("path", "").startswith(f"/Users/{email}/") and r.get("url", "").rstrip("/").removesuffix(".git") == url:
+            _cmd(cfg, "repos", "delete", str(r["id"]))
+            journal("net", f"dossier Git {r.get('path')} supprimé")
+    for o in _dossiers_git(cfg, "/Shared"):
+        if o.get("path") == f"/Shared/l08-{s}":
+            _cmd(cfg, "repos", "delete", str(o["object_id"]))
+            journal("net", f"dossier Git {o['path']} supprimé")
+
+
 def supprimer_objets(cfg: Config, email: str) -> None:
     """Supprime les objets de `OBJETS_APPRENANT` de l'apprenant (idempotent)."""
     s = slug(email)
@@ -197,11 +218,7 @@ def supprimer_objets(cfg: Config, email: str) -> None:
                 _cmd(cfg, "jobs", "delete", str(j["job_id"]))
                 journal("net", f"job {nom} supprimé")
         elif genre == "depot_git":
-            for r in _json(cfg, "repos", "list", "--path-prefix", f"/Users/{email}", "-o", "json"):
-                if (r.get("path", "").startswith(f"/Users/{email}/")
-                        and r.get("url", "").rstrip("/").removesuffix(".git") == cfg.depot_public.rstrip("/").removesuffix(".git")):
-                    _cmd(cfg, "repos", "delete", str(r["id"]))
-                    journal("net", f"dossier Git {r.get('path')} supprimé")
+            _supprimer_depots(cfg, email, s)
         else:
             _sql(cfg, f"DROP SCHEMA IF EXISTS formation.`{s}` CASCADE")
             journal("net", f"schéma {s} supprimé")

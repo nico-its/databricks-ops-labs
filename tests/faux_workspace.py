@@ -66,6 +66,12 @@ class FauxWorkspace:
             self.jobs = {k: v for k, v in self.jobs.items() if str(v[0]) != args[2]}
         if a == "workspace import":
             self.existe.add("notebook")
-        if a == "repos list":
-            return Resultat(0, [[json.dumps(self.repos)]], "")
+        if a == "repos list":  # vide sur le workspace réel : le code ne doit pas s'y fier
+            return Resultat(0, [["[]"]], "")
+        if a == "workspace list":
+            objets = [{"object_id": r["id"], "path": r["path"], "directory_info": {"is_git_folder": True}}
+                      for r in self.repos if r["path"].rsplit("/", 1)[0] == args[2]]
+            return Resultat(0, [[json.dumps(objets)]], "")
+        if a == "repos get":
+            return Resultat(0, [[json.dumps(next(r for r in self.repos if str(r["id"]) == args[2]))]], "")
         return Resultat(0, [["{}"]], "")
