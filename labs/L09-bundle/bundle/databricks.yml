@@ -17,6 +17,7 @@ resources:
             base_parameters:
               nom: bundle
 
+# Sans `mode: development` : pas de préfixe `[dev …]` sur le nom du job, que le contrôle cherche tel quel.
 targets:
   dev:
     default: true

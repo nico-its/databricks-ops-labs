@@ -15,7 +15,8 @@ Votre identifiant est le nom de votre schéma, obtenu par
    utilisent ce profil. Testez : `databricks current-user me`.
 
 3. Dans l'interface, cliquez **Workspace**, puis votre dossier personnel (`/Users/<vous>`), **Create**
-   puis **Git folder**. Renseignez **Git repository URL** :
+   puis **Git folder**. Le Git folder doit être directement dans votre dossier personnel, pas dans
+   un sous-dossier : le contrôle ne cherche pas plus bas. Renseignez **Git repository URL** :
    `https://github.com/nico-its/databricks-ops-labs`, **Git provider** GitHub, laissez le nom proposé.
    Le dépôt est public : aucune authentification n'est nécessaire.
 
@@ -25,4 +26,12 @@ Votre identifiant est le nom de votre schéma, obtenu par
 5. Depuis votre terminal : `databricks jobs list --name l06-<slug>` doit renvoyer votre job de L06.
    Ajoutez `-o json` pour la sortie complète. Essayez aussi `databricks workspace list /Users/<vous>`.
 
-Contrôle : lancez `bash controles/01.sh` sur votre poste (python3 requis). Résultat attendu : `OK`.
+Contrôle : sur votre poste (python3 et git requis), récupérez le dépôt puis lancez le contrôle :
+
+```bash
+git clone https://github.com/nico-its/databricks-ops-labs && cd databricks-ops-labs/labs/L08-git-cli
+bash controles/01.sh
+```
+
+Résultat attendu : `OK`. Sous Windows, lancez ces commandes dans Git Bash ou dans WSL (`bash` n'existe
+pas dans PowerShell) ; sous WSL, refaites l'étape 2 dans WSL.

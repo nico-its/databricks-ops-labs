@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Contrôle L09 : le job l09-<slug> existe et a un run SUCCESS. À lancer AVANT `bundle destroy`.
-# À lancer sur votre poste : bash controles/01.sh. Première ligne affichée : OK ou KO : <raison>.
+# À lancer sur votre poste, depuis bundle/ : bash ../controles/01.sh. Première ligne affichée : OK ou KO : <raison>.
 ko() { echo "KO : $1"; exit 0; }
 py() { python3 -c "$@"; }
 command -v databricks >/dev/null 2>&1 || ko "CLI databricks introuvable"
