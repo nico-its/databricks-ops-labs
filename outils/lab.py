@@ -38,40 +38,64 @@ class Lab:
 
 def _existant(dossier: Path, rel: str) -> Path:
     p = dossier / rel
+    if not p.resolve().is_relative_to(dossier.resolve()):
+        raise ErreurFormat(f"chemin hors du lab: {rel}")
     if not p.is_file():
         raise ErreurFormat(f"fichier absent: {rel}")
     return p
+
+
+def _entier(valeur, nom: str) -> int:
+    if not isinstance(valeur, int) or isinstance(valeur, bool):
+        raise ErreurFormat(f"{nom}: entier attendu")
+    return valeur
 
 
 def charger_lab(dossier: Path) -> Lab:
     """Lit `dossier/lab.toml` ; lève ErreurFormat si le lab est incomplet ou incohérent."""
     dossier = Path(dossier)
     try:
-        t = tomllib.loads((dossier / "lab.toml").read_text())
+        t = tomllib.loads((dossier / "lab.toml").read_text(encoding="utf-8"))
         jour = t["jour"]
         if jour not in JOURS:
             raise ErreurFormat(f"jour invalide: {jour!r}")
+        duree = _entier(t["duree_min"], "duree_min")
+        droits = t["droits"]
+        if not isinstance(droits, list) or not all(isinstance(d, str) for d in droits):
+            raise ErreurFormat("droits: liste de chaînes attendue")
         for e in t["etapes"]:
             _existant(dossier, e)
         controles = []
         corriges = {}
         for c in t["controles"]:
+            n = _entier(c["numero"], "numero")
+            if n in corriges:
+                raise ErreurFormat(f"contrôle {n} en double")
             chemin = _existant(dossier, c["fichier"])
             if chemin.suffix not in SORTES:
                 raise ErreurFormat(f"extension inconnue: {c['fichier']}")
-            n = c["numero"]
             controles.append(Controle(n, chemin, SORTES[chemin.suffix]))
-            trouves = sorted((dossier / "corriges").glob(f"{n:02d}.*"))
+            candidats = [dossier / "corriges" / f"{n:02d}{ext}" for ext in SORTES]
+            trouves = [p for p in candidats if p.is_file()]
             if not trouves:
                 raise ErreurFormat(f"corrigé absent pour le contrôle {n}")
+            if len(trouves) > 1:
+                raise ErreurFormat(f"corrigé ambigu pour le contrôle {n}")
             corriges[n] = trouves[0]
         numeros = {c.numero for c in controles}
         negatifs = []
         for g in t.get("negatifs", []):
-            if not g["echecs"] or not set(g["echecs"]) <= numeros:
-                raise ErreurFormat(f"échecs invalides pour {g['script']}")
-            negatifs.append(Negatif(_existant(dossier, g["script"]), list(g["echecs"])))
-        return Lab(t["id"], t["titre"], jour, t["duree_min"], list(t["droits"]),
+            echecs = g["echecs"]
+            if not isinstance(echecs, list) or not all(
+                    isinstance(x, int) and not isinstance(x, bool) for x in echecs):
+                raise ErreurFormat(f"{g['script']}: echecs doit être une liste d'entiers")
+            if not echecs:
+                raise ErreurFormat(f"{g['script']}: echecs vide")
+            inconnus = sorted(set(echecs) - numeros)
+            if inconnus:
+                raise ErreurFormat(f"{g['script']}: contrôles inconnus {inconnus}")
+            negatifs.append(Negatif(_existant(dossier, g["script"]), list(echecs)))
+        return Lab(t["id"], t["titre"], jour, duree, list(droits),
                    controles, corriges, negatifs)
     except (OSError, tomllib.TOMLDecodeError, KeyError, TypeError) as e:
         raise ErreurFormat(f"lab illisible ({dossier.name}): {e!r}") from e
@@ -83,4 +107,8 @@ def rendre(texte: str, variables: dict[str, str]) -> str:
         if m.group(1) not in variables:
             raise ErreurFormat(f"variable inconnue: {m.group(1)}")
         return variables[m.group(1)]
-    return re.sub(r"\$\{(\w+)\}", sub, texte)
+    motif = r"\$\{(\w+)\}"
+    rendu = re.sub(motif, sub, texte)
+    if "${" in re.sub(motif, "", texte):  # pas d'échappement : un `${` littéral est impossible
+        raise ErreurFormat("'${' non fermé ou invalide")
+    return rendu

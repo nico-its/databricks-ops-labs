@@ -15,9 +15,9 @@ labs/<lab>/
 
 | Dossier | Remarque |
 |---|---|
-| `etapes/` | Chaque fichier doit être listé dans `etapes` ; un fichier listé mais absent est refusé. |
+| `etapes/` | Chaque fichier listé dans `etapes` doit exister, sinon refusé ; un fichier non listé est ignoré. |
 | `controles/` | La sorte se déduit de l'extension : `.sql` = `sql`, `.py` = `notebook`, `.sh` = `sh`, autre = refusé. |
-| `corriges/` | Un fichier `NN.*` par contrôle (`NN` sur deux chiffres). Un corrigé absent est refusé. |
+| `corriges/` | Exactement un fichier `NN.sql`, `NN.py` ou `NN.sh` par contrôle (`NN` sur deux chiffres) ; les autres suffixes (`.bak`) sont ignorés. Absent ou ambigu : refusé. |
 | `negatifs/` | Zéro ou plusieurs. Chacun doit exister. |
 
 ## `lab.toml`
@@ -35,7 +35,7 @@ labs/<lab>/
 
 | Clé | Obligatoire | Rôle |
 |---|---|---|
-| `numero` | oui | Numéro du contrôle, unique. |
+| `numero` | oui | Numéro du contrôle, entier, unique (un doublon est refusé). |
 | `fichier` | oui | Chemin relatif ; l'extension fixe la sorte. |
 
 Résultat attendu d'un contrôle : une valeur qui commence exactement par `OK`, ou par `KO : ` suivi du motif. La lane (hors `outils/lab.py`) applique cette règle.
@@ -45,7 +45,7 @@ Résultat attendu d'un contrôle : une valeur qui commence exactement par `OK`, 
 | Clé | Obligatoire | Rôle |
 |---|---|---|
 | `script` | oui | Chemin relatif du négatif. |
-| `echecs` | oui | Liste non vide de numéros de contrôles qui doivent échouer. Un numéro sans contrôle : refusé. |
+| `echecs` | oui | Liste non vide d'entiers, numéros de contrôles qui doivent échouer. Un numéro sans contrôle : refusé. |
 
 ## Variables
 
@@ -55,4 +55,6 @@ Résultat attendu d'un contrôle : une valeur qui commence exactement par `OK`, 
 | `${slug}` | Identifiant de l'apprenant (voir `outils/identite.py`). |
 | `${depot_public}` | Dépôt public de la configuration. |
 
-Une variable inconnue lève `ErreurFormat`.
+Une variable inconnue lève `ErreurFormat`, de même qu'un `${` qui ne forme pas une variable. Il n'existe pas d'échappement : un `${` littéral ne peut pas s'écrire.
+
+Tout chemin (`etapes`, `fichier`, `script`) doit rester dans le dossier du lab : `../` ou un chemin absolu est refusé. `duree_min` est un entier, `droits` une liste de chaînes.
