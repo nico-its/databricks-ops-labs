@@ -206,7 +206,7 @@ def test_controle_notebook_importe_puis_joue_sous_wu(ws, monkeypatch, tmp_path):
     imp = [(p, a) for p, a in ws.profils if a.startswith("workspace import /Workspace/Shared/formation/controles/MINI/01 ")]
     assert imp and all(p == "f" and "--overwrite" in a for p, a in imp)
     assert ws.notebooks and all(p == "w" for p, _c, _p in ws.notebooks)
-    assert ws.notebooks[0][2] == {"schema": lane.slug(WU), "slug": lane.slug(WU)}
+    assert ws.notebooks[0][2] == {"schema": f"formation.{lane.slug(WU)}", "slug": lane.slug(WU)}
 
 
 def test_controle_notebook_en_echec_est_une_erreur(ws, monkeypatch, tmp_path):
@@ -247,7 +247,7 @@ def test_controle_sh_premiere_ligne_et_env_wu(ws, monkeypatch, tmp_path):
     env = kw["env"]
     assert "DATABRICKS_TOKEN" not in env and "DATABRICKS_HOST" not in env
     assert env["DATABRICKS_CONFIG_FILE"] == "/f" and env["DATABRICKS_CONFIG_PROFILE"] == "w"
-    assert env["SCHEMA"] == env["SLUG"] == lane.slug(WU) and env["DEPOT_PUBLIC"] == CFG.depot_public
+    assert env["SLUG"] == lane.slug(WU) and env["SCHEMA"] == f"formation.{lane.slug(WU)}" and env["DEPOT_PUBLIC"] == CFG.depot_public
 
 
 def test_controle_sh_non_zero_est_une_erreur(ws, monkeypatch, tmp_path):

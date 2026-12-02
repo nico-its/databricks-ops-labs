@@ -56,6 +56,8 @@ def charger_lab(dossier: Path) -> Lab:
     dossier = Path(dossier)
     try:
         t = tomllib.loads((dossier / "lab.toml").read_text(encoding="utf-8"))
+        if not re.fullmatch(r"[A-Z0-9]+", str(t["id"])):
+            raise ErreurFormat(f"id invalide: {t['id']!r}")
         jour = t["jour"]
         if jour not in JOURS:
             raise ErreurFormat(f"jour invalide: {jour!r}")

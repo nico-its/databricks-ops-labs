@@ -42,7 +42,7 @@ class _Arret(Exception):
 
 def _jouer(lab: Lab, cfg: Config, chemin: Path, dossier: str = DOSSIER_CONTROLES) -> Resultat:
     """Joue un script (contrôle, corrigé ou négatif) sous le profil WU, selon son extension."""
-    v = {"schema": slug(cfg.email_wu), "slug": slug(cfg.email_wu), "depot_public": cfg.depot_public}
+    v = {"schema": f"formation.{slug(cfg.email_wu)}", "slug": slug(cfg.email_wu), "depot_public": cfg.depot_public}
     if chemin.suffix == ".sql":
         return executer_sql(cfg.profil_wu, cfg.warehouse_id, rendre(chemin.read_text(encoding="utf-8"), v))
     if chemin.suffix == ".py":

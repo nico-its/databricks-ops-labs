@@ -144,3 +144,10 @@ def test_types(copie, ancien, nouveau, motif):
     _modifier(copie, ancien, nouveau)
     with pytest.raises(ErreurFormat, match=motif):
         charger_lab(copie)
+
+
+@pytest.mark.parametrize("id_", ["../x", "l01", "L 1", ""])
+def test_id_invalide(copie, id_):
+    _modifier(copie, 'id = "MINI"', f'id = "{id_}"')
+    with pytest.raises(ErreurFormat, match="id invalide"):
+        charger_lab(copie)
