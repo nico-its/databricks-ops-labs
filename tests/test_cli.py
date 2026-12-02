@@ -189,3 +189,15 @@ def test_version_verifiee_une_fois(scenario, tmp_path):
     assert cli.executer_cmd("p", ["jobs", "list"]).code == 0
     appels = (tmp_path / "appels.log").read_text().splitlines()
     assert sum("--version" in a for a in appels) == 1
+
+
+def test_lancer_retire_l_auth_de_l_environnement(monkeypatch):
+    """`-p` ne l'emporte pas sur DATABRICKS_TOKEN/HOST : l'environnement est nettoyé."""
+    monkeypatch.setenv("DATABRICKS_TOKEN", "x")
+    monkeypatch.setenv("DATABRICKS_HOST", "h")
+    monkeypatch.setenv("DATABRICKS_CONFIG_FILE", "/f")
+    vu = {}
+    monkeypatch.setattr(cli.subprocess, "run", lambda *a, **kw: vu.update(kw) or None)
+    cli._lancer(["x"], 5)
+    assert "DATABRICKS_TOKEN" not in vu["env"] and "DATABRICKS_HOST" not in vu["env"]
+    assert vu["env"]["DATABRICKS_CONFIG_FILE"] == "/f"

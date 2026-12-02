@@ -2,7 +2,6 @@
 """Lane de preuve : l'invariant d'un lab, rejoué sous l'identité WU (non admin) du workspace réel."""
 import argparse
 import json
-import os
 import subprocess
 import sys
 import time
@@ -10,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from cli import Resultat, executer_cmd, executer_notebook, executer_sql
+from cli import Resultat, env_sans_auth, executer_cmd, executer_notebook, executer_sql
 from config import Config, ErreurFormat, charger_config
 from identite import slug
 from journal import journal
@@ -22,6 +21,7 @@ OUTIL = "lane"
 RACINE = Path(__file__).resolve().parent.parent
 RAPPORTS = RACINE / "rapports"
 DOSSIER_CONTROLES = "/Workspace/Shared/formation/controles"
+DOSSIER_LANE = "/Workspace/Shared/formation/lane"  # corrigés et négatifs notebook, supprimé en fin de lane
 
 
 @dataclass
@@ -40,20 +40,20 @@ class _Arret(Exception):
         self.code = code
 
 
-def _jouer(lab: Lab, cfg: Config, chemin: Path, numero: int | None = None) -> Resultat:
+def _jouer(lab: Lab, cfg: Config, chemin: Path, dossier: str = DOSSIER_CONTROLES) -> Resultat:
     """Joue un script (contrôle, corrigé ou négatif) sous le profil WU, selon son extension."""
     v = {"schema": slug(cfg.email_wu), "slug": slug(cfg.email_wu), "depot_public": cfg.depot_public}
     if chemin.suffix == ".sql":
         return executer_sql(cfg.profil_wu, cfg.warehouse_id, rendre(chemin.read_text(encoding="utf-8"), v))
     if chemin.suffix == ".py":
-        dest = f"{DOSSIER_CONTROLES}/{lab.id}/{chemin.stem}"
-        executer_cmd(cfg.profil_formateur, ["workspace", "mkdirs", f"{DOSSIER_CONTROLES}/{lab.id}"])
+        dest = f"{dossier}/{lab.id}/{chemin.stem}"
+        executer_cmd(cfg.profil_formateur, ["workspace", "mkdirs", f"{dossier}/{lab.id}"])
         r = executer_cmd(cfg.profil_formateur, ["workspace", "import", dest, "--file", str(chemin),
                          "--language", "PYTHON", "--format", "SOURCE", "--overwrite"])
         if r.code:
             return r
         return executer_notebook(cfg.profil_wu, dest, {"schema": v["schema"], "slug": v["slug"]})
-    env = {**os.environ, "DATABRICKS_CONFIG_PROFILE": cfg.profil_wu, "SCHEMA": v["schema"],
+    env = {**env_sans_auth(), "DATABRICKS_CONFIG_PROFILE": cfg.profil_wu, "SCHEMA": v["schema"],
            "SLUG": v["slug"], "DEPOT_PUBLIC": cfg.depot_public}
     try:
         p = subprocess.run(["bash", str(chemin)], env=env, capture_output=True, text=True, timeout=180)
@@ -65,7 +65,7 @@ def _jouer(lab: Lab, cfg: Config, chemin: Path, numero: int | None = None) -> Re
 
 
 def _appliquer(lab, cfg, chemin: Path) -> None:
-    r = _jouer(lab, cfg, chemin)
+    r = _jouer(lab, cfg, chemin, DOSSIER_LANE)
     if r.code:
         raise _Arret(r.code, f"{chemin.name} en échec (code {r.code}): {r.message}")
 
@@ -94,8 +94,11 @@ def _garde(cfg: Config) -> None:
         raise _Arret(7, "réponse current-user inattendue") from e
     if any(isinstance(g, dict) and g.get("display") == "admins" for g in groupes):
         raise _Arret(4, "profil WU admin : faux vert possible")
-    if executer_sql(cfg.profil_wu, cfg.warehouse_id, "SELECT 1 FROM system.access.audit LIMIT 1").code == 0:
+    code = executer_sql(cfg.profil_wu, cfg.warehouse_id, "SELECT 1 FROM system.access.audit LIMIT 1").code
+    if code == 0:
         raise _Arret(4, "WU lit system.* : droits trop larges")
+    if code != 4:
+        raise _Arret(code, f"garde system : réponse inattendue (code {code})")
 
 
 def _remise_a_neuf(cfg: Config) -> None:
@@ -118,10 +121,16 @@ def prouver_lab(lab: Lab, cfg: Config) -> Verdict:
             code = code or 1
             journal(OUTIL, f"{lab.id} {etape} contrôle {numero}: attendu {attendu}, obtenu {verdict} {detail}")
 
+    def arret(message: str, rc: int) -> None:
+        nonlocal code
+        code = code or rc
+        etapes.append({"etape": "arrêt", "ok": False, "detail": message})
+        journal(OUTIL, f"{lab.id} arrêt: {message}")
+
     numeros = sorted(c.numero for c in lab.controles)
     try:
-        _garde(cfg)
         try:
+            _garde(cfg)
             _remise_a_neuf(cfg)
             for n in numeros:
                 attendre("vierge", n, "KO")
@@ -139,12 +148,12 @@ def prouver_lab(lab: Lab, cfg: Config) -> Verdict:
                 attendre("corrigé", n, "OK")
                 if i + 1 < len(numeros):
                     attendre("corrigé", numeros[i + 1], "KO")
-        finally:
-            reinitialiser(cfg, cfg.email_wu)
-    except _Arret as e:
-        code = e.code
-        etapes.append({"etape": "arrêt", "ok": False, "detail": str(e)})
-        journal(OUTIL, f"{lab.id} arrêt: {e}")
+        except (_Arret, ErreurFormat) as e:
+            arret(str(e), e.code)
+    finally:
+        executer_cmd(cfg.profil_formateur, ["workspace", "delete", DOSSIER_LANE + "/" + lab.id, "--recursive"])
+        if (rc := reinitialiser(cfg, cfg.email_wu)):
+            arret(f"remise à neuf finale en échec (code {rc})", rc)
     return Verdict(lab.id, code == 0, etapes, round(time.monotonic() - debut, 1), code)
 
 

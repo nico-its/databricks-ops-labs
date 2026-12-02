@@ -1,5 +1,6 @@
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -30,6 +31,10 @@ class FauxLane:
         self.negatif_inerte = False   # le négatif rend le contrôle vert au lieu de le casser
         self.corrige_ouvre_suivant = False
         self.interrompre_negatif = False
+        self.system_code = 4          # code rendu par la requête system.* (0 = elle réussit)
+        self.echec_reinit_a = 0       # numéro de l'appel de remise à neuf qui échoue (code 5)
+        self.profils: list[tuple[str, str]] = []
+        self.notebooks: list[tuple[str, str, dict]] = []
 
     def brancher(self, monkeypatch):
         monkeypatch.setattr(lane, "executer_cmd", self.cmd)
@@ -39,10 +44,11 @@ class FauxLane:
     def reinit(self, cfg, email):
         self.reinits += 1
         self.etat.clear()
-        return 0
+        return 5 if self.reinits == self.echec_reinit_a else 0
 
     def cmd(self, profil, args, delai=180):
         self.appels.append("cmd: " + " ".join(args))
+        self.profils.append((profil, " ".join(args)))
         if args[:2] == ["current-user", "me"]:
             return Resultat(0, [[json.dumps({"groups": self.groupes})]], "")
         return Resultat(0, [["{}"]], "")
@@ -50,7 +56,7 @@ class FauxLane:
     def sql(self, profil, warehouse_id, sql, delai=180):
         self.appels.append("sql: " + sql)
         if "system.access.audit" in sql:
-            return Resultat(0, [["1"]], "") if self.system_ok else Resultat(4, [], "INSUFFICIENT_PERMISSIONS")
+            return Resultat(0 if self.system_ok else self.system_code, [["1"]] if self.system_ok else [], "x")
         if "resultat" in sql:  # contrôle
             if self.plante_vierge and not self.etat:
                 return Resultat(5, [], "TABLE_OR_VIEW_NOT_FOUND")
@@ -90,7 +96,7 @@ def test_controle_vert_sur_vierge(ws, tmp_path, monkeypatch):
                         if "resultat" in s else orig(p, w, s, d))
     v = lane.prouver_lab(charger_lab(MINI), CFG)
     assert not v.vert and v.code == 1
-    assert any(e["controle"] == 1 and not e["ok"] for e in v.etapes)
+    assert any(e["controle"] == 1 and not e["ok"] and e["etape"] == "vierge" for e in v.etapes)
 
 
 def test_negatif_qui_passe(ws):
@@ -130,7 +136,7 @@ def test_lane_nettoie_sur_interruption(ws):
     ws.interrompre_negatif = True
     with pytest.raises(KeyboardInterrupt):
         lane.prouver_lab(charger_lab(MINI), CFG)
-    assert ws.reinits >= 2 and ws.etat == set()
+    assert ws.reinits == 3 and ws.etat == set()  # initiale, négatif, finally
 
 
 def test_controle_qui_plante_sur_vierge(ws):
@@ -158,3 +164,142 @@ def test_rapport_sans_secret(ws, tmp_path, capsys):
     assert len(rapports) == 1
     texte = rapports[0].read_text() + capsys.readouterr().out
     assert "dbc-1a2b3c4d" not in texte and WU not in texte
+
+
+def _copie(tmp_path, controle=None, corrige=None, negatif=None, toml=None):
+    d = tmp_path / "lab"
+    shutil.copytree(MINI, d)
+    for dossier, nom, texte in (("controles", "01", controle), ("corriges", "01", corrige),
+                                ("negatifs", "01-faux", negatif)):
+        if texte:
+            ext, corps = texte
+            for f in (d / dossier).glob(f"{nom}.*"):
+                f.unlink()
+            (d / dossier / f"{nom}{ext}").write_text(corps)
+    t = (d / "lab.toml").read_text()
+    if controle:
+        t = t.replace("controles/01.sql", f"controles/01{controle[0]}")
+    if negatif:
+        t = t.replace("negatifs/01-faux.sql", f"negatifs/01-faux{negatif[0]}")
+    (d / "lab.toml").write_text(toml or t)
+    return charger_lab(d), d
+
+
+def _notebook(ws, monkeypatch, echec_controle=False):
+    def nb(profil, chemin, parametres, delai=600):
+        ws.notebooks.append((profil, chemin, parametres))
+        if "/lane/" in chemin:
+            ws.etat.add("c1")
+            return Resultat(0, [[""]], "")
+        if echec_controle:
+            return Resultat(1, [], "run FAILED")
+        ok = "c1" in ws.etat and "neg" not in ws.etat
+        return Resultat(0, [["OK" if ok else "KO : x"]], "")
+    monkeypatch.setattr(lane, "executer_notebook", nb)
+
+
+def test_controle_notebook_importe_puis_joue_sous_wu(ws, monkeypatch, tmp_path):
+    lab, _ = _copie(tmp_path, controle=(".py", "# nb"))
+    _notebook(ws, monkeypatch)
+    v = lane.prouver_lab(lab, CFG)
+    assert v.vert, v.etapes
+    imp = [(p, a) for p, a in ws.profils if a.startswith("workspace import /Workspace/Shared/formation/controles/MINI/01 ")]
+    assert imp and all(p == "f" and "--overwrite" in a for p, a in imp)
+    assert ws.notebooks and all(p == "w" for p, _c, _p in ws.notebooks)
+    assert ws.notebooks[0][2] == {"schema": lane.slug(WU), "slug": lane.slug(WU)}
+
+
+def test_controle_notebook_en_echec_est_une_erreur(ws, monkeypatch, tmp_path):
+    lab, _ = _copie(tmp_path, controle=(".py", "# nb"))
+    _notebook(ws, monkeypatch, echec_controle=True)
+    v = lane.prouver_lab(lab, CFG)
+    assert v.code == 1 and "contrôle en erreur" in json.dumps(v.etapes, ensure_ascii=False)
+
+
+class _Proc:
+    def __init__(self, code=0, out=""):
+        self.returncode, self.stdout, self.stderr = code, out, ""
+
+
+def _sh(ws, monkeypatch, sortie=None, code=0, delai=False):
+    vus = []
+
+    def run(cmd, **kw):
+        vus.append((cmd, kw))
+        if delai:
+            raise subprocess.TimeoutExpired(cmd, 180)
+        ok = "c1" in ws.etat and "neg" not in ws.etat
+        return _Proc(code, sortie if sortie is not None else ("OK\nbruit\n" if ok else "KO : x\n"))
+    monkeypatch.setattr(lane.subprocess, "run", run)
+    return vus
+
+
+def test_controle_sh_premiere_ligne_et_env_wu(ws, monkeypatch, tmp_path):
+    lab, _ = _copie(tmp_path, controle=(".sh", "echo"))
+    monkeypatch.setenv("DATABRICKS_TOKEN", "secret-formateur")
+    monkeypatch.setenv("DATABRICKS_HOST", "h")
+    monkeypatch.setenv("DATABRICKS_CONFIG_FILE", "/f")
+    vus = _sh(ws, monkeypatch)
+    v = lane.prouver_lab(lab, CFG)
+    assert v.vert, v.etapes
+    cmd, kw = vus[0]
+    assert cmd[0] == "bash" and kw["timeout"] == 180
+    env = kw["env"]
+    assert "DATABRICKS_TOKEN" not in env and "DATABRICKS_HOST" not in env
+    assert env["DATABRICKS_CONFIG_FILE"] == "/f" and env["DATABRICKS_CONFIG_PROFILE"] == "w"
+    assert env["SCHEMA"] == env["SLUG"] == lane.slug(WU) and env["DEPOT_PUBLIC"] == CFG.depot_public
+
+
+def test_controle_sh_non_zero_est_une_erreur(ws, monkeypatch, tmp_path):
+    lab, _ = _copie(tmp_path, controle=(".sh", "echo"))
+    _sh(ws, monkeypatch, sortie="OK\n", code=2)
+    v = lane.prouver_lab(lab, CFG)
+    assert v.code == 1 and "contrôle en erreur" in json.dumps(v.etapes, ensure_ascii=False)
+
+
+def test_controle_sh_delai_donne_code_3(ws, monkeypatch, tmp_path):
+    lab, _ = _copie(tmp_path, controle=(".sh", "echo"))
+    _sh(ws, monkeypatch, delai=True)
+    assert lane.prouver_lab(lab, CFG).code == 3
+
+
+def test_erreur_de_format_en_cours_de_lane(ws, tmp_path):
+    lab, d = _copie(tmp_path, controle=(".sql", "SELECT ${inconnue} AS resultat"))
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(f'profil_formateur="f"\nprofil_wu="w"\nemail_wu="{WU}"\nwarehouse_id="wh1"\n'
+                   'apprenants=[]\ndepot_public="https://exemple.invalide/depot"\n')
+    assert lane.main(["--config", str(cfg), str(d)]) == 7
+    assert ws.reinits == 2  # remise à neuf initiale + finally
+    assert list((tmp_path / "rapports").glob("*-MINI.json"))
+    assert lane.prouver_lab(lab, CFG).etapes[-1]["etape"] == "arrêt"
+
+
+def test_echec_de_la_remise_a_neuf_finale_est_notee(ws):
+    ws.echec_reinit_a = 4
+    v = lane.prouver_lab(charger_lab(MINI), CFG)
+    assert v.code == 5 and not v.vert and v.etapes[-1]["etape"] == "arrêt"
+
+
+def test_echec_final_ne_rend_pas_vert_un_rouge(ws):
+    ws.negatif_inerte = True
+    ws.echec_reinit_a = 4
+    assert lane.prouver_lab(charger_lab(MINI), CFG).code == 1
+
+
+def test_corriges_notebook_dans_dossier_lane_puis_supprime(ws, monkeypatch, tmp_path):
+    lab, _ = _copie(tmp_path, corrige=(".py", "# nb"))
+    _notebook(ws, monkeypatch)
+    v = lane.prouver_lab(lab, CFG)
+    assert v.vert, v.etapes
+    dest = "/Workspace/Shared/formation/lane/MINI/01"
+    assert any(a.startswith(f"workspace import {dest} ") for _p, a in ws.profils)
+    assert not any("/controles/MINI/01 " in a and "import" in a for _p, a in ws.profils)
+    assert ws.profils[-1][1].startswith("workspace delete /Workspace/Shared/formation/lane/MINI --recursive")
+
+
+@pytest.mark.parametrize("code", [1, 3, 5, 7])
+def test_garde_system_passe_seulement_sur_code_4(ws, code):
+    ws.system_code = code
+    v = lane.prouver_lab(charger_lab(MINI), CFG)
+    assert v.code == code and "garde system" in json.dumps(v.etapes, ensure_ascii=False)
+    assert not any("resultat" in a for a in _sql_appels(ws))

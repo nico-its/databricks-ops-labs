@@ -1,5 +1,6 @@
 """Appels de la CLI `databricks` : commande, SQL (Statement API) et run de notebook."""
 import json
+import os
 import re
 import subprocess
 import time
@@ -58,9 +59,16 @@ def _classer_texte(texte: str) -> int:
     return _classer("", texte)
 
 
+def env_sans_auth() -> dict[str, str]:
+    """Environnement sans `DATABRICKS_*` (sauf CONFIG_FILE) : l'auth par variable l'emporte sur `-p`."""
+    return {k: v for k, v in os.environ.items()
+            if not k.startswith("DATABRICKS_") or k == "DATABRICKS_CONFIG_FILE"}
+
+
 def _lancer(args: list[str], delai: float) -> subprocess.CompletedProcess:
     try:
-        return subprocess.run(["databricks", *args], capture_output=True, text=True, timeout=delai)
+        return subprocess.run(["databricks", *args], capture_output=True, text=True, timeout=delai,
+                              env=env_sans_auth())
     except subprocess.TimeoutExpired as e:
         raise _Delai from e
 
