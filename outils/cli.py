@@ -67,15 +67,16 @@ def env_sans_auth() -> dict[str, str]:
             if not k.startswith("DATABRICKS_") or k == "DATABRICKS_CONFIG_FILE"}
 
 
-def _lancer(args: list[str], delai: float) -> subprocess.CompletedProcess:
-    """Lance la CLI ; au-delà de `delai` secondes de temps mur, tue son groupe et lève _Delai.
+def _lancer(args: list[str], delai: float, commande: tuple[str, ...] = ("databricks",),
+            env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+    """Lance `commande args` (la CLI par défaut) ; au-delà de `delai` secondes de temps mur, tue son groupe et lève _Delai.
 
     Temps mur et non `timeout=` : sous macOS l'horloge monotone de subprocess s'arrête pendant la
     veille, un délai de 180 s y a duré ~1 h. Le groupe est tué pour qu'aucun descendant ne garde
     les tubes ouverts.
     """
-    p = subprocess.Popen(["databricks", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         text=True, env=env_sans_auth(), start_new_session=True)
+    p = subprocess.Popen([*commande, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, env=env if env is not None else env_sans_auth(), start_new_session=True)
     sorties: dict[str, str] = {}
     lecteurs = [threading.Thread(target=lambda n=n, f=f: sorties.__setitem__(n, f.read()), daemon=True)
                 for n, f in (("out", p.stdout), ("err", p.stderr))]

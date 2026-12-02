@@ -2,14 +2,13 @@
 """Lane de preuve : l'invariant d'un lab, rejoué sous l'identité WU (non admin) du workspace réel."""
 import argparse
 import json
-import subprocess
 import sys
 import time
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from cli import Resultat, env_sans_auth, executer_cmd, executer_notebook, executer_sql
+from cli import Resultat, _Delai, _lancer, env_sans_auth, executer_cmd, executer_notebook, executer_sql
 from config import Config, ErreurFormat, charger_config
 from identite import slug
 from journal import journal
@@ -21,6 +20,7 @@ OUTIL = "lane"
 RACINE = Path(__file__).resolve().parent.parent
 RAPPORTS = RACINE / "rapports"
 DOSSIER_CONTROLES = "/Workspace/Shared/formation/controles"
+DELAI_SH = 600  # secondes, temps mur ; au-delà le groupe du script est tué (comme la CLI)
 DOSSIER_LANE = "/Workspace/Shared/formation/lane"  # corrigés et négatifs notebook, supprimé en fin de lane
 
 
@@ -56,9 +56,9 @@ def _jouer(lab: Lab, cfg: Config, chemin: Path, dossier: str = DOSSIER_CONTROLES
     env = {**env_sans_auth(), "DATABRICKS_CONFIG_PROFILE": cfg.profil_wu, "SCHEMA": v["schema"],
            "SLUG": v["slug"], "DEPOT_PUBLIC": cfg.depot_public}
     try:
-        p = subprocess.run(["bash", str(chemin)], env=env, capture_output=True, text=True, timeout=180)
-    except subprocess.TimeoutExpired:
-        return Resultat(3, [], "délai de 180 s dépassé")
+        p = _lancer([str(chemin)], DELAI_SH, commande=("bash",), env=env)
+    except _Delai:
+        return Resultat(3, [], f"délai de {DELAI_SH} s dépassé")
     if p.returncode:
         return Resultat(1, [], sans_secret((p.stdout + p.stderr).strip()[:300]))
     return Resultat(0, [[p.stdout.splitlines()[0] if p.stdout.strip() else ""]], "")

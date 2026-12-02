@@ -1,7 +1,9 @@
 import json
+import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -216,21 +218,17 @@ def test_controle_notebook_en_echec_est_une_erreur(ws, monkeypatch, tmp_path):
     assert v.code == 1 and "contrôle en erreur" in json.dumps(v.etapes, ensure_ascii=False)
 
 
-class _Proc:
-    def __init__(self, code=0, out=""):
-        self.returncode, self.stdout, self.stderr = code, out, ""
-
-
 def _sh(ws, monkeypatch, sortie=None, code=0, delai=False):
     vus = []
 
-    def run(cmd, **kw):
-        vus.append((cmd, kw))
+    def lancer(args, delai_s, commande=("databricks",), env=None):
+        vus.append(([*commande, *args], {"timeout": delai_s, "env": env}))
         if delai:
-            raise subprocess.TimeoutExpired(cmd, 180)
+            raise lane._Delai
         ok = "c1" in ws.etat and "neg" not in ws.etat
-        return _Proc(code, sortie if sortie is not None else ("OK\nbruit\n" if ok else "KO : x\n"))
-    monkeypatch.setattr(lane.subprocess, "run", run)
+        out = sortie if sortie is not None else ("OK\nbruit\n" if ok else "KO : x\n")
+        return subprocess.CompletedProcess(args, code, out, "")
+    monkeypatch.setattr(lane, "_lancer", lancer)
     return vus
 
 
@@ -243,7 +241,7 @@ def test_controle_sh_premiere_ligne_et_env_wu(ws, monkeypatch, tmp_path):
     v = lane.prouver_lab(lab, CFG)
     assert v.vert, v.etapes
     cmd, kw = vus[0]
-    assert cmd[0] == "bash" and kw["timeout"] == 180
+    assert cmd[0] == "bash" and kw["timeout"] == lane.DELAI_SH == 600
     env = kw["env"]
     assert "DATABRICKS_TOKEN" not in env and "DATABRICKS_HOST" not in env
     assert env["DATABRICKS_CONFIG_FILE"] == "/f" and env["DATABRICKS_CONFIG_PROFILE"] == "w"
@@ -261,6 +259,20 @@ def test_controle_sh_delai_donne_code_3(ws, monkeypatch, tmp_path):
     lab, _ = _copie(tmp_path, controle=(".sh", "echo"))
     _sh(ws, monkeypatch, delai=True)
     assert lane.prouver_lab(lab, CFG).code == 3
+
+
+def test_controle_sh_delai_tue_le_groupe(ws, monkeypatch, tmp_path):
+    """Délai réel : bash et son descendant (sleep) sont tués, pas seulement bash."""
+    pid = tmp_path / "pid"
+    lab, _ = _copie(tmp_path, controle=(".sh", f"sleep 30 & echo $! > {pid}\nwait\n"))
+    monkeypatch.setattr(lane, "DELAI_SH", 1)
+    c = next(c for c in lab.controles if c.numero == 1)
+    debut = time.monotonic()
+    assert lane._jouer(lab, CFG, c.chemin).code == 3
+    assert time.monotonic() - debut < 10
+    time.sleep(0.2)
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid.read_text()), 0)
 
 
 def test_erreur_de_format_en_cours_de_lane(ws, tmp_path):
