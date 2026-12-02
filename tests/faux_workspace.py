@@ -27,13 +27,15 @@ class FauxWorkspace:
         for frag, lignes in self.lignes_sql.items():
             if frag in sql:
                 return Resultat(0, lignes, "")
+        if "count(*)" in sql:
+            return Resultat(0, [["42"]], "")
         if sql.lstrip().upper().startswith("SELECT 1"):
             return Resultat(0, [["1"]] if self._cle(sql) in self.existe else [], "")
         if m := re.search(r"CREATE (?:OR REPLACE )?(CATALOG|SCHEMA|VIEW|TABLE)(?: IF NOT EXISTS)? (\S+)", sql):
             genre, nom = m.groups()
             self.existe.add({"CATALOG": "catalog", "SCHEMA": "schema:" + nom.split(".")[-1]}.get(
                 genre, "table:" + ".".join(nom.split(".")[1:])))
-        if m := re.search(r"DROP SCHEMA (?:IF EXISTS )?formation\.(\S+)", sql):
+        if m := re.search(r"DROP SCHEMA (?:IF EXISTS )?formation\.`?(\w+)", sql):
             self.existe.discard("schema:" + m.group(1))
         return Resultat(0, [], "")
 

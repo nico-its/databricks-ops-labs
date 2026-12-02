@@ -17,8 +17,10 @@ def _orphelins(cfg) -> None:
     lignes = _sql(cfg, "SELECT schema_name, timestampdiff(HOUR, created, current_timestamp()) AS age_h "
                        "FROM formation.information_schema.schemata WHERE schema_name LIKE 'lane\\_%'").lignes
     for nom, age in lignes:
-        if int(age) > AGE_ORPHELIN_H:
-            _sql(cfg, f"DROP SCHEMA IF EXISTS formation.{nom} CASCADE")
+        if age is None:
+            journal(OUTIL, f"schéma {nom}: date de création inconnue, ignoré")
+        elif int(age) > AGE_ORPHELIN_H:
+            _sql(cfg, f"DROP SCHEMA IF EXISTS formation.`{nom}` CASCADE")
             journal(OUTIL, f"schéma orphelin {nom} supprimé")
     limite = (time.time() - AGE_ORPHELIN_H * 3600) * 1000
     for j in _json(cfg, "jobs", "list", "-o", "json"):

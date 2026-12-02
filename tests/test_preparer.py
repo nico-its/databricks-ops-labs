@@ -60,7 +60,7 @@ def test_preparer_rejoue_sans_ecraser_job(ws):
     ws.appels.clear()
     assert preparer.preparer(cfg, "s") == 0
     assert not [a for a in ws.appels if "jobs create" in a or "jobs reset" in a or "CREATE" in a
-                or "GRANT" in a or "workspace import" in a]
+                or "workspace import" in a]
 
 
 def test_preparer_refuse_collision_slug(ws, capsys):
@@ -98,7 +98,63 @@ def test_reinitialiser_supprime_objets_lab(ws):
                 {"id": 8, "url": "https://autre.invalide/r", "path": "/Users/x@x.fr/autre"}]
     ws.appels.clear()
     assert preparer.reinitialiser(cfg, "x@x.fr") == 0
-    _ordre(ws.appels, "DROP SCHEMA IF EXISTS formation.x CASCADE", "CREATE SCHEMA IF NOT EXISTS formation.x")
+    _ordre(ws.appels, "DROP SCHEMA IF EXISTS formation.`x` CASCADE", "CREATE SCHEMA IF NOT EXISTS formation.x")
     assert "jobs delete 1" in ws.appels and "jobs delete 2" in ws.appels
     assert [a for a in ws.appels if a.startswith("repos delete")] == ["repos delete 7"]
     assert "schema:x" in ws.existe
+
+
+def test_preparer_rejoue_droits_si_schema_existe_sans_grants(ws):
+    cfg = _cfg(["x@x.fr"])
+    preparer.preparer(cfg, "s")
+    ws.appels.clear()  # schéma et job présents, droits supposés perdus (passage interrompu)
+    assert preparer.preparer(cfg, "s") == 0
+    assert any("GRANT ALL PRIVILEGES ON SCHEMA formation.x TO `x@x.fr`" in a for a in ws.appels)
+    assert any(a.startswith("permissions update warehouses wh1") for a in ws.appels)
+    assert any(a.startswith("permissions update jobs") and "CAN_MANAGE_RUN" in a for a in ws.appels)
+    assert not [a for a in ws.appels if "jobs create" in a]
+
+
+@pytest.mark.parametrize("email", ["commun@x.fr", "default@x.fr", "information_schema@x.fr",
+                                   "lane_a@x.fr", "lane.b@x.fr", "@x.fr"])
+def test_preparer_refuse_slug_reserve(ws, email):
+    assert preparer.preparer(_cfg([email]), "s") == 7
+    assert ws.appels == []
+
+
+def test_reinitialiser_refuse_identite_hors_config(ws):
+    assert preparer.reinitialiser(_cfg(["x@x.fr"]), "autre@x.fr") == 7
+    assert ws.appels == []
+
+
+def test_reinitialiser_refuse_config_en_collision(ws):
+    assert preparer.reinitialiser(_cfg(["a.b@x.fr", "a_b@x.fr"]), "a.b@x.fr") == 7
+    assert ws.appels == []
+
+
+def test_preparer_lignes_non_numerique(ws, monkeypatch):
+    monkeypatch.setenv("LABS_LIGNES_L11", "beaucoup")
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 7
+    assert not [a for a in ws.appels if "evenements" in a and "CREATE" in a]
+
+
+def test_preparer_journalise_nombre_de_lignes(ws, capsys):
+    cfg = _cfg(["x@x.fr"])
+    preparer.preparer(cfg, "s")
+    capsys.readouterr()
+    preparer.preparer(cfg, "s")
+    assert "table evenements déjà présent (42 lignes)" in capsys.readouterr().err
+
+
+def test_notebook_qualifie_la_sortie():
+    nb = (Path(preparer.RACINE) / "notebooks" / "l07_ingestion.py").read_text()
+    assert "formation.{schema}.l07_sortie" in nb and " {schema}.l07_sortie" not in nb
+
+
+def test_reinitialiser_ignore_depot_d_un_homonyme(ws):
+    cfg = _cfg(["a@x.fr"])
+    preparer.preparer(cfg, "s")
+    ws.repos = [{"id": 1, "url": DEPOT, "path": "/Users/a@x.frfoo/depot"},
+                {"id": 2, "url": DEPOT, "path": "/Users/a@x.fr/depot"}]
+    preparer.reinitialiser(cfg, "a@x.fr")
+    assert [a for a in ws.appels if a.startswith("repos delete")] == ["repos delete 2"]
