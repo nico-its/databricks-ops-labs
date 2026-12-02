@@ -51,7 +51,7 @@ class FauxWorkspace:
         self.appels.append(" ".join(args))
         a = " ".join(args[:2])
         if a == "workspace get-status":
-            return Resultat(0 if "notebook" in self.existe else 1, [["{}"]], "")
+            return Resultat(0, [[json.dumps({"object_id": 4242, "path": args[2]})]], "")
         if a == "jobs list":
             if "--name" in args:
                 j = self.jobs.get(args[args.index("--name") + 1])

@@ -7,7 +7,7 @@ from databricks.sdk.service.jobs import (CronSchedule, JobEmailNotifications, No
 
 w = WorkspaceClient()
 s = re.sub(r"[^a-z0-9]", "_", w.current_user.me().user_name.split("@")[0].lower())
-nb = "/Workspace/Shared/formation/notebooks/l06_tache"
+nb = "/Workspace/formation/notebooks/l06_tache"
 j = w.jobs.create(
     name=f"l06-{s}",
     tasks=[

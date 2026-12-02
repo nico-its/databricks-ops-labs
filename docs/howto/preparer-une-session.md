@@ -2,6 +2,8 @@
 
 Vous allez rendre le workspace prêt pour les apprenants : catalogue, schémas, droits, données, vues, notebooks de contrôle.
 
+Les notebooks du dépôt et les contrôles notebook des labs sont publiés dans `/Workspace/formation` (`notebooks/`, `controles/<lab>/`), dossier du formateur où le groupe `users` a `CAN_READ`.
+
 ## Prérequis côté admin du workspace
 
 Le formateur est admin du workspace. Il demande à l'admin du workspace :

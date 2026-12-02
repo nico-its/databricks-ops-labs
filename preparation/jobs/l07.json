@@ -5,7 +5,7 @@
     {
       "task_key": "ingestion",
       "notebook_task": {
-        "notebook_path": "/Workspace/Shared/formation/notebooks/l07_ingestion",
+        "notebook_path": "/Workspace/formation/notebooks/l07_ingestion",
         "base_parameters": {"table_source": "formation.commun.evenement", "schema": "{slug}"}
       }
     }

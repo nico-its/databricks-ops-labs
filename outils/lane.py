@@ -13,15 +13,15 @@ from config import Config, ErreurFormat, charger_config
 from identite import slug
 from journal import journal
 from lab import Lab, charger_lab, rendre
-from preparer import reinitialiser
+from preparer import DOSSIER_FORMATION, reinitialiser
 from sans_secret import sans_secret
 
 OUTIL = "lane"
 RACINE = Path(__file__).resolve().parent.parent
 RAPPORTS = RACINE / "rapports"
-DOSSIER_CONTROLES = "/Workspace/Shared/formation/controles"
+DOSSIER_CONTROLES = f"{DOSSIER_FORMATION}/controles"  # même chemin que celui publié par preparer
 DELAI_SH = 600  # secondes, temps mur ; au-delà le groupe du script est tué (comme la CLI)
-DOSSIER_LANE = "/Workspace/Shared/formation/lane"  # corrigés et négatifs notebook, supprimé en fin de lane
+DOSSIER_LANE = f"{DOSSIER_FORMATION}/lane"  # corrigés et négatifs notebook, supprimé en fin de lane
 
 
 @dataclass

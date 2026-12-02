@@ -38,7 +38,8 @@ def test_preparer_cree_tout(ws):
     assert preparer.preparer(_cfg(["a.b@x.fr", "c@x.fr"]), "s") == 0
     _ordre(ws.appels, "CREATE CATALOG IF NOT EXISTS formation", "CREATE SCHEMA IF NOT EXISTS formation.commun",
            "CREATE OR REPLACE VIEW formation.commun.mon_audit", "CREATE OR REPLACE VIEW formation.commun.mes_requetes",
-           "CREATE OR REPLACE TABLE formation.commun.evenements", "workspace import",
+           "CREATE OR REPLACE TABLE formation.commun.evenements", "workspace mkdirs /Workspace/formation",
+           "permissions set directories 4242", "workspace import /Workspace/formation/notebooks/",
            "CREATE SCHEMA IF NOT EXISTS formation.`a_b`",
            "GRANT USE CATALOG ON CATALOG formation TO `a.b@x.fr`",
            "GRANT USE SCHEMA, SELECT ON SCHEMA formation.commun TO `a.b@x.fr`",
@@ -52,6 +53,31 @@ def test_preparer_cree_tout(ws):
     assert any('"service_principal_name": "' + WU in a for a in perm)
     job = ws.jobs["l07-a_b"][1]
     assert job["tasks"][0]["notebook_task"]["base_parameters"]["table_source"] == "formation.commun.evenement"
+    assert job["tasks"][0]["notebook_task"]["notebook_path"] == "/Workspace/formation/notebooks/l07_ingestion"
+
+
+def test_dossier_formation_en_lecture_seule_pour_users(ws):
+    preparer.preparer(_cfg(["x@x.fr"]), "s")
+    acl = json.loads(next(a for a in ws.appels if a.startswith("permissions set directories 4242"))
+                     .split("--json ", 1)[1])["access_control_list"]
+    assert {(a["group_name"], a["permission_level"]) for a in acl} == {("users", "CAN_READ"), ("admins", "CAN_MANAGE")}
+    assert preparer.DOSSIER_FORMATION == "/Workspace/formation"
+
+
+def test_preparer_publie_les_controles_notebook(ws):
+    preparer.preparer(_cfg(["x@x.fr"]), "s")
+    imp = [a for a in ws.appels if a.startswith("workspace import /Workspace/formation/controles/")]
+    attendus = {f"/Workspace/formation/controles/{d.name.split('-')[0]}/{c.stem}"
+                for d in (preparer.RACINE.parent / "labs").iterdir() for c in d.glob("controles/*.py")}
+    assert attendus and {a.split()[2] for a in imp} == attendus
+    assert all("--overwrite" in a for a in imp)
+
+
+def test_aucun_objet_du_depot_sous_shared_formation():
+    racine = preparer.RACINE.parent
+    fichiers = [f for d in ("labs", "preparation", "outils") for f in (racine / d).rglob("*") if f.is_file()
+                and f.suffix in (".py", ".sql", ".json", ".md", ".sh", ".yml")]
+    assert fichiers and not [f for f in fichiers if "Shared/formation" in f.read_text(encoding="utf-8")]
 
 
 def test_preparer_rejoue_sans_ecraser_job(ws):
@@ -183,6 +209,6 @@ def test_preparer_reimporte_notebook_present(ws):
     preparer.preparer(cfg, "s")
     ws.appels.clear()
     preparer.preparer(cfg, "s")
-    imp = [a for a in ws.appels if a.startswith("workspace import")]
+    imp = [a for a in ws.appels if a.startswith("workspace import /Workspace/formation/notebooks/")]
     assert len(imp) == 2 and all("--overwrite" in a for a in imp)
     assert any("l07_ingestion" in a for a in imp) and any("l06_tache" in a for a in imp)

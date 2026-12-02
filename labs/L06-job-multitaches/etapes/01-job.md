@@ -8,7 +8,7 @@ Votre identifiant est le nom de votre schéma, obtenu par
 1. Dans **Jobs & Pipelines**, cliquez **Create** puis **Job**. Nommez le job `l06-<slug>`.
 
 2. Première tâche : **Task name** `extraire`, **Type** Notebook, **Path**
-   `/Workspace/Shared/formation/notebooks/l06_tache`, **Compute** serverless. Dans **Parameters**,
+   `/Workspace/formation/notebooks/l06_tache`, **Compute** serverless. Dans **Parameters**,
    ajoutez `nom` = `extraire`. Réglez **Retries** à 2.
 
 3. Cliquez **Add task** : **Task name** `charger`, même notebook, paramètre `nom` = `charger`.
@@ -24,4 +24,5 @@ Votre identifiant est le nom de votre schéma, obtenu par
 6. Cliquez **Run now**. Dans l'onglet **Runs**, ouvrez le run : les deux tâches passent au vert,
    `charger` après `extraire`.
 
-Contrôle : lancez le notebook `controles/01.py` (serverless). Résultat attendu : `OK`.
+Contrôle : ouvrez le notebook `/Workspace/formation/controles/L06/01` (lecture seule) et lancez-le
+en serverless (**Run all**). Résultat attendu : `OK`.

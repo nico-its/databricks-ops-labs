@@ -205,7 +205,7 @@ def test_controle_notebook_importe_puis_joue_sous_wu(ws, monkeypatch, tmp_path):
     _notebook(ws, monkeypatch)
     v = lane.prouver_lab(lab, CFG)
     assert v.vert, v.etapes
-    imp = [(p, a) for p, a in ws.profils if a.startswith("workspace import /Workspace/Shared/formation/controles/MINI/01 ")]
+    imp = [(p, a) for p, a in ws.profils if a.startswith("workspace import /Workspace/formation/controles/MINI/01 ")]
     assert imp and all(p == "f" and "--overwrite" in a for p, a in imp)
     assert ws.notebooks and all(p == "w" for p, _c, _p in ws.notebooks)
     assert ws.notebooks[0][2] == {"schema": f"formation.{lane.slug(WU)}", "slug": lane.slug(WU)}
@@ -303,10 +303,10 @@ def test_corriges_notebook_dans_dossier_lane_puis_supprime(ws, monkeypatch, tmp_
     _notebook(ws, monkeypatch)
     v = lane.prouver_lab(lab, CFG)
     assert v.vert, v.etapes
-    dest = "/Workspace/Shared/formation/lane/MINI/01"
+    dest = "/Workspace/formation/lane/MINI/01"
     assert any(a.startswith(f"workspace import {dest} ") for _p, a in ws.profils)
     assert not any("/controles/MINI/01 " in a and "import" in a for _p, a in ws.profils)
-    assert ws.profils[-1][1].startswith("workspace delete /Workspace/Shared/formation/lane/MINI --recursive")
+    assert ws.profils[-1][1].startswith("workspace delete /Workspace/formation/lane/MINI --recursive")
 
 
 @pytest.mark.parametrize("code", [1, 3, 5, 7])

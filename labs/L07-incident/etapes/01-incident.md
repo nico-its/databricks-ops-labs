@@ -24,4 +24,5 @@ Le job `l07-<slug>` existe déjà : il compte les lignes d'une table et écrit l
      SELECT '<la cause, en une phrase>' AS cause;
    ```
 
-Contrôle : lancez le notebook `controles/01.py` (serverless). Résultat attendu : `OK`.
+Contrôle : ouvrez le notebook `/Workspace/formation/controles/L07/01` (lecture seule) et lancez-le
+en serverless (**Run all**). Résultat attendu : `OK`.

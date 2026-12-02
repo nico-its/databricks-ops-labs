@@ -11,10 +11,14 @@ from cli import Resultat, executer_cmd, executer_sql
 from config import Config, ErreurFormat, charger_config
 from identite import slug
 from journal import journal
+from lab import charger_lab
 
 OUTIL = "prep"
 RACINE = Path(__file__).resolve().parent.parent / "preparation"
-DOSSIER_FORMATION = "/Workspace/Shared/formation"
+# Hors de /Shared (où `users` a CAN_MANAGE en propre) : dossier du formateur, `users` en CAN_READ.
+DOSSIER_FORMATION = "/Workspace/formation"
+ACL_DOSSIER = {"access_control_list": [{"group_name": "users", "permission_level": "CAN_READ"},
+                                       {"group_name": "admins", "permission_level": "CAN_MANAGE"}]}
 LIGNES_L11 = 20_000_000
 # Objets d'un apprenant, dans l'ordre de suppression ; nettoyer.py réutilise cette liste.
 OBJETS_APPRENANT = (("job", "l06"), ("job", "l07"), ("job", "l09"), ("depot_git", ""), ("schema", ""))
@@ -113,13 +117,29 @@ def _evenements(cfg: Config) -> None:
     journal(OUTIL, "table evenements créé")
 
 
+def _importer(cfg: Config, dossier: str, nb: Path) -> None:
+    _cmd(cfg, "workspace", "mkdirs", dossier)
+    _cmd(cfg, "workspace", "import", f"{dossier}/{nb.stem}", "--file", str(nb),
+         "--language", "PYTHON", "--format", "SOURCE", "--overwrite")
+    journal(OUTIL, f"notebook {dossier.removeprefix(DOSSIER_FORMATION + '/')}/{nb.stem} mis à jour")
+
+
 def _notebooks(cfg: Config) -> None:
-    """Notebooks du dépôt : réimportés à chaque passage (contenu du dépôt, pas objet d'apprenant)."""
-    _cmd(cfg, "workspace", "mkdirs", f"{DOSSIER_FORMATION}/notebooks")
+    """Notebooks du dépôt et contrôles notebook des labs : réimportés à chaque passage (pas objet d'apprenant).
+
+    Droits du dossier rejoués à chaque passage (`set` remplace les droits directs). Limite : un droit hérité
+    de la racine du workspace (CAN_MANAGE pour `users` sur certains workspaces) ne se retire pas d'ici.
+    """
+    _cmd(cfg, "workspace", "mkdirs", DOSSIER_FORMATION)
+    id_ = _json(cfg, "workspace", "get-status", DOSSIER_FORMATION, "-o", "json")["object_id"]
+    _cmd(cfg, "permissions", "set", "directories", str(id_), "--json", json.dumps(ACL_DOSSIER))
     for nb in sorted((RACINE / "notebooks").glob("*.py")):
-        _cmd(cfg, "workspace", "import", f"{DOSSIER_FORMATION}/notebooks/{nb.stem}", "--file", str(nb),
-             "--language", "PYTHON", "--format", "SOURCE", "--overwrite")
-        journal(OUTIL, f"notebook {nb.stem} mis à jour")
+        _importer(cfg, f"{DOSSIER_FORMATION}/notebooks", nb)
+    for d in sorted(p.parent for p in (RACINE.parent / "labs").glob("*/lab.toml")):
+        lab = charger_lab(d)
+        for c in lab.controles:
+            if c.sorte == "notebook":
+                _importer(cfg, f"{DOSSIER_FORMATION}/controles/{lab.id}", c.chemin)
 
 
 def _acl(principal: str, niveau: str) -> dict:
