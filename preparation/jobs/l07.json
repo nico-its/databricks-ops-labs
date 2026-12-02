@@ -1,0 +1,13 @@
+{
+  "name": "l07-{slug}",
+  "max_concurrent_runs": 1,
+  "tasks": [
+    {
+      "task_key": "ingestion",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/formation/notebooks/l07_ingestion",
+        "base_parameters": {"table_source": "formation.commun.evenement", "schema": "{slug}"}
+      }
+    }
+  ]
+}

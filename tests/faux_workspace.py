@@ -1,0 +1,69 @@
+"""Faux workspace en mémoire : remplace `executer_cmd` / `executer_sql` et journalise les appels."""
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "outils"))
+from cli import Resultat  # noqa: E402
+
+
+class FauxWorkspace:
+    def __init__(self):
+        self.appels: list[str] = []
+        self.existe: set[str] = set()      # "catalog", "schema:x", "table:s.t", "notebook"
+        self.jobs: dict[str, tuple[int, dict]] = {}  # nom -> (id, réglages)
+        self.repos: list[dict] = []
+        self.lignes_sql: dict[str, list] = {}  # fragment de SQL -> lignes renvoyées
+        self.jobs_liste: list[dict] = []   # sortie de `jobs list` sans --name
+        self._n = 100
+
+    def brancher(self, monkeypatch, module):
+        monkeypatch.setattr(module, "executer_cmd", self.cmd)
+        monkeypatch.setattr(module, "executer_sql", self.sql)
+
+    def sql(self, profil, warehouse_id, sql, delai=180):
+        self.appels.append("sql: " + " ".join(sql.split()))
+        for frag, lignes in self.lignes_sql.items():
+            if frag in sql:
+                return Resultat(0, lignes, "")
+        if sql.lstrip().upper().startswith("SELECT 1"):
+            return Resultat(0, [["1"]] if self._cle(sql) in self.existe else [], "")
+        if m := re.search(r"CREATE (?:OR REPLACE )?(CATALOG|SCHEMA|VIEW|TABLE)(?: IF NOT EXISTS)? (\S+)", sql):
+            genre, nom = m.groups()
+            self.existe.add({"CATALOG": "catalog", "SCHEMA": "schema:" + nom.split(".")[-1]}.get(
+                genre, "table:" + ".".join(nom.split(".")[1:])))
+        if m := re.search(r"DROP SCHEMA (?:IF EXISTS )?formation\.(\S+)", sql):
+            self.existe.discard("schema:" + m.group(1))
+        return Resultat(0, [], "")
+
+    @staticmethod
+    def _cle(sql):
+        if "information_schema.catalogs" in sql:
+            return "catalog"
+        if "information_schema.schemata" in sql:
+            return "schema:" + re.search(r"schema_name = '(\w+)'", sql).group(1)
+        return "table:{}.{}".format(*re.search(r"table_schema = '(\w+)' AND table_name = '(\w+)'", sql).groups())
+
+    def cmd(self, profil, args, delai=180):
+        self.appels.append(" ".join(args))
+        a = " ".join(args[:2])
+        if a == "workspace get-status":
+            return Resultat(0 if "notebook" in self.existe else 1, [["{}"]], "")
+        if a == "jobs list":
+            if "--name" in args:
+                j = self.jobs.get(args[args.index("--name") + 1])
+                return Resultat(0, [[json.dumps([{"job_id": j[0]}] if j else [])]], "")
+            return Resultat(0, [[json.dumps(self.jobs_liste)]], "")
+        if a == "jobs create":
+            reglages = json.loads(args[args.index("--json") + 1])
+            self._n += 1
+            self.jobs[reglages["name"]] = (self._n, reglages)
+            return Resultat(0, [[json.dumps({"job_id": self._n})]], "")
+        if a == "jobs delete":
+            self.jobs = {k: v for k, v in self.jobs.items() if str(v[0]) != args[2]}
+        if a == "workspace import":
+            self.existe.add("notebook")
+        if a == "repos list":
+            return Resultat(0, [[json.dumps(self.repos)]], "")
+        return Resultat(0, [["{}"]], "")

@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Prépare (ou remet à neuf) le workspace de formation. Chaque objet est lu avant d'être créé."""
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+from cli import Resultat, executer_cmd, executer_sql
+from config import Config, ErreurFormat, charger_config
+from identite import slug
+from journal import journal
+
+OUTIL = "prep"
+RACINE = Path(__file__).resolve().parent.parent / "preparation"
+DOSSIER_FORMATION = "/Workspace/Shared/formation"
+LIGNES_L11 = 20_000_000
+# Objets d'un apprenant, dans l'ordre de suppression ; nettoyer.py réutilise cette liste.
+OBJETS_APPRENANT = (("job", "l06"), ("job", "l07"), ("job", "l09"), ("depot_git", ""), ("schema", ""))
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+_PRINCIPAL = re.compile(r"[\w.@+-]+")
+
+
+class Echec(Exception):
+    def __init__(self, code: int):
+        super().__init__(code)
+        self.code = code
+
+
+def identites(cfg: Config) -> list[str]:
+    """Apprenants de la configuration puis le WU de test, sans doublon."""
+    return list(dict.fromkeys([*cfg.apprenants, cfg.email_wu]))
+
+
+def verifier_slugs(identites_: list[str]) -> None:
+    """Lève ErreurFormat si une identité est invalide ou si deux donnent le même slug."""
+    vus: dict[str, str] = {}
+    for i in identites_:
+        if not _PRINCIPAL.fullmatch(i):
+            raise ErreurFormat(f"identité invalide: {i}")
+        if (autre := vus.setdefault(slug(i), i)) != i:
+            raise ErreurFormat(f"collision de slug '{slug(i)}': {autre} et {i}")
+
+
+def _ok(r: Resultat) -> Resultat:
+    if r.code != 0:
+        raise Echec(r.code)
+    return r
+
+
+def _sql(cfg: Config, sql: str, delai: int = 180) -> Resultat:
+    return _ok(executer_sql(cfg.profil_formateur, cfg.warehouse_id, sql, delai))
+
+
+def _cmd(cfg: Config, *args: str) -> Resultat:
+    return _ok(executer_cmd(cfg.profil_formateur, list(args)))
+
+
+def _json(cfg: Config, *args: str):
+    sortie = _cmd(cfg, *args).lignes[0][0]
+    return json.loads(sortie) if sortie else []
+
+
+def _instructions(fichier: str, **valeurs: str) -> list[str]:
+    texte = "\n".join(ligne for ligne in (RACINE / fichier).read_text(encoding="utf-8").splitlines()
+                      if not ligne.startswith("--"))
+    for k, v in valeurs.items():
+        texte = texte.replace("{" + k + "}", str(v))
+    return [s.strip() for s in texte.split(";") if s.strip()]
+
+
+def _existe(cfg: Config, sql: str) -> bool:
+    return bool(_sql(cfg, sql).lignes)
+
+
+def _creer(cfg: Config, nom: str, existe: str, fichier: str, delai: int = 180, **valeurs: str) -> bool:
+    """Exécute `fichier` si la requête `existe` ne renvoie rien ; True si créé."""
+    if _existe(cfg, existe):
+        journal(OUTIL, f"{nom} déjà présent")
+        return False
+    for s in _instructions(fichier, **valeurs):
+        _sql(cfg, s, delai)
+    journal(OUTIL, f"{nom} créé")
+    return True
+
+
+def _tables(schema: str, table: str) -> str:
+    return (f"SELECT 1 FROM formation.information_schema.tables "
+            f"WHERE table_schema = '{schema}' AND table_name = '{table}'")
+
+
+def _vue(cfg: Config, nom: str) -> None:
+    """Crée la vue `nom` de 05-vues.sql si absente."""
+    if _existe(cfg, _tables("commun", nom)):
+        journal(OUTIL, f"vue {nom} déjà présente")
+        return
+    _sql(cfg, next(s for s in _instructions("05-vues.sql") if f"commun.{nom} " in s))
+    journal(OUTIL, f"vue {nom} créée")
+
+
+def _notebooks(cfg: Config) -> None:
+    for nb in sorted((RACINE / "notebooks").glob("*.py")):
+        chemin = f"{DOSSIER_FORMATION}/notebooks/{nb.stem}"
+        if executer_cmd(cfg.profil_formateur, ["workspace", "get-status", chemin]).code == 0:
+            journal(OUTIL, f"notebook {nb.stem} déjà présent")
+            continue
+        _cmd(cfg, "workspace", "mkdirs", f"{DOSSIER_FORMATION}/notebooks")
+        _cmd(cfg, "workspace", "import", chemin, "--file", str(nb), "--language", "PYTHON",
+             "--format", "SOURCE", "--overwrite")
+        journal(OUTIL, f"notebook {nb.stem} importé")
+
+
+def _acl(principal: str, niveau: str) -> dict:
+    cle = "service_principal_name" if _UUID.fullmatch(principal) else "user_name"
+    return {"access_control_list": [{cle: principal, "permission_level": niveau}]}
+
+
+def _job_id(cfg: Config, nom: str) -> int | None:
+    jobs = _json(cfg, "jobs", "list", "--name", nom, "-o", "json")
+    return jobs[0]["job_id"] if jobs else None
+
+
+def _job_l07(cfg: Config, email: str) -> None:
+    nom = f"l07-{slug(email)}"
+    if _job_id(cfg, nom) is not None:
+        journal(OUTIL, f"job {nom} déjà présent")
+        return
+    reglages = (RACINE / "jobs" / "l07.json").read_text(encoding="utf-8").replace("{slug}", slug(email))
+    id_ = json.loads(_cmd(cfg, "jobs", "create", "--json", reglages).lignes[0][0])["job_id"]
+    _cmd(cfg, "permissions", "update", "jobs", str(id_), "--json",
+         json.dumps(_acl(email, "CAN_MANAGE_RUN")))
+    journal(OUTIL, f"job {nom} créé")
+
+
+def _apprenant(cfg: Config, email: str) -> None:
+    s = slug(email)
+    # shortcut: grants et droit warehouse posés seulement à la création du schéma ; à refaire si un schéma existe sans eux.
+    if _creer(cfg, f"schéma {s}", f"SELECT 1 FROM formation.information_schema.schemata WHERE schema_name = '{s}'",
+              "02-schemas.sql", slug=s):
+        for g in _instructions("03-grants.sql", slug=s, principal=email):
+            _sql(cfg, g)
+        _cmd(cfg, "permissions", "update", "warehouses", cfg.warehouse_id, "--json",
+             json.dumps(_acl(email, "CAN_USE")))
+    _job_l07(cfg, email)
+
+
+def preparer(cfg: Config, session: str) -> int:
+    """Crée ce qui manque pour la session ; 0 ok, sinon le code de l'appel en échec."""
+    try:
+        ids = identites(cfg)
+        verifier_slugs(ids)
+        journal(OUTIL, f"session {session}: {len(ids)} identités")
+        _creer(cfg, "catalogue formation",
+               "SELECT 1 FROM system.information_schema.catalogs WHERE catalog_name = 'formation'",
+               "01-catalogue.sql")
+        # 02-schemas.sql contient aussi le schéma de l'apprenant : seule sa 1re instruction sert ici.
+        if _existe(cfg, "SELECT 1 FROM formation.information_schema.schemata WHERE schema_name = 'commun'"):
+            journal(OUTIL, "schéma commun déjà présent")
+        else:
+            _sql(cfg, _instructions("02-schemas.sql")[0])
+            journal(OUTIL, "schéma commun créé")
+        for nom in ("mon_audit", "mes_requetes"):
+            _vue(cfg, nom)
+        lignes = os.environ.get("LABS_LIGNES_L11", str(LIGNES_L11))
+        _creer(cfg, "table evenements", _tables("commun", "evenements"), "04-donnees-l11.sql", 1800,
+               lignes=str(int(lignes)))
+        _notebooks(cfg)
+        for email in ids:
+            _apprenant(cfg, email)
+        return 0
+    except ErreurFormat as e:
+        journal(OUTIL, str(e))
+        return e.code
+    except Echec as e:
+        journal(OUTIL, f"échec (code {e.code})")
+        return e.code
+
+
+def supprimer_objets(cfg: Config, email: str) -> None:
+    """Supprime les objets de `OBJETS_APPRENANT` de l'apprenant (idempotent)."""
+    s = slug(email)
+    for genre, prefixe in OBJETS_APPRENANT:
+        if genre == "job":
+            nom = f"{prefixe}-{s}"
+            for j in _json(cfg, "jobs", "list", "--name", nom, "-o", "json"):
+                _cmd(cfg, "jobs", "delete", str(j["job_id"]))
+                journal("net", f"job {nom} supprimé")
+        elif genre == "depot_git":
+            for r in _json(cfg, "repos", "list", "--path-prefix", f"/Users/{email}", "-o", "json"):
+                if r.get("url", "").rstrip("/").removesuffix(".git") == cfg.depot_public.rstrip("/").removesuffix(".git"):
+                    _cmd(cfg, "repos", "delete", str(r["id"]))
+                    journal("net", f"dossier Git {r.get('path')} supprimé")
+        else:
+            _sql(cfg, f"DROP SCHEMA IF EXISTS formation.{s} CASCADE")
+            journal("net", f"schéma {s} supprimé")
+
+
+def reinitialiser(cfg: Config, email: str) -> int:
+    """Remet l'apprenant à neuf : supprime ses objets puis recrée schéma, grants et job l07 cassé."""
+    try:
+        verifier_slugs([email])
+        supprimer_objets(cfg, email)
+        _apprenant(cfg, email)
+        return 0
+    except ErreurFormat as e:
+        journal(OUTIL, str(e))
+        return e.code
+    except Echec as e:
+        journal(OUTIL, f"échec (code {e.code})")
+        return e.code
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--session", required=True)
+    p.add_argument("--config", type=Path, required=True)
+    p.add_argument("--reinitialiser", metavar="EMAIL")
+    a = p.parse_args(argv)
+    try:
+        cfg = charger_config(a.config)
+    except ErreurFormat as e:
+        journal(OUTIL, str(e))
+        return e.code
+    return reinitialiser(cfg, a.reinitialiser) if a.reinitialiser else preparer(cfg, a.session)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
