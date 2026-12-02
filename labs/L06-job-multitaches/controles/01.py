@@ -22,7 +22,7 @@ def verifier():
     if a.max_retries != 2:
         return f"KO : max_retries de la première tâche = {a.max_retries}"
     if not (j.settings.email_notifications and j.settings.email_notifications.on_failure):
-        return "KO : aucune alerte email on_failure"
+        return "KO : aucune alerte email on_failure au niveau du job (Job notifications, pas de la tâche)"
     pl = j.settings.schedule
     if pl is None:
         return "KO : aucune planification"

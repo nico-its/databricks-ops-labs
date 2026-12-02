@@ -14,7 +14,7 @@ Votre identifiant est le nom de votre schéma, obtenu par
 3. Cliquez **Add task** : **Task name** `charger`, même notebook, paramètre `nom` = `charger`.
    Dans **Depends on**, choisissez `extraire`.
 
-4. Dans le panneau de droite, **Job notifications** : ajoutez l'adresse `formation@exemple.fr`
+4. Dans le panneau de droite, **Job notifications** (niveau du job, pas de la tâche) : ajoutez l'adresse `formation@exemple.fr`
    sur l'événement **Failure** (adresse fictive).
 
 5. Toujours à droite, **Schedules & Triggers** : **Add trigger**, type **Scheduled**, une exécution

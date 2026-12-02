@@ -16,7 +16,7 @@ j = w.jobs.create(
              notebook_task=NotebookTask(notebook_path=nb, base_parameters={"nom": "charger"})),
     ],
     email_notifications=JobEmailNotifications(on_failure=["formation@exemple.fr"]),
-    schedule=CronSchedule(quartz_cron_expression="0 0 6 * * ?", timezone_id="Europe/Paris",
+    schedule=CronSchedule(quartz_cron_expression="0 0 0 29 2 ? 2096", timezone_id="Europe/Paris",
                           pause_status=PauseStatus.UNPAUSED),
 )
 dbutils.notebook.exit("fait")

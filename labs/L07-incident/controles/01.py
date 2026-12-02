@@ -5,7 +5,21 @@ import re
 
 
 def resultat(r):
-    return r.state.result_state.value if r.state and r.state.result_state else None
+    if not r.state:
+        return None
+    return (r.state.result_state or r.state.life_cycle_state).value
+
+
+def table_du_run(w, r):
+    """table_source effective du run : valeur de la relance si présente, sinon celle du job."""
+    run = w.jobs.get_run(r.run_id)
+    np_ = (run.overriding_parameters.notebook_params if run.overriding_parameters else None) or {}
+    if "table_source" in np_:
+        return np_["table_source"]
+    for t in run.tasks or []:
+        if t.notebook_task and t.notebook_task.base_parameters and "table_source" in t.notebook_task.base_parameters:
+            return t.notebook_task.base_parameters["table_source"]
+    return None
 
 
 def verifier():
@@ -19,8 +33,12 @@ def verifier():
         return "KO : aucun run"
     if runs[0].state.life_cycle_state.value not in ("TERMINATED", "INTERNAL_ERROR", "SKIPPED"):  # un échec de tâche peut finir en INTERNAL_ERROR
         return "KO : dernier run pas terminé"
+    if resultat(runs[0]) in ("CANCELED", "TIMEDOUT"):
+        return "KO : dernier run annulé ou expiré"
     if resultat(runs[0]) != "SUCCESS":
         return "KO : dernier run en échec"
+    if table_du_run(w, runs[0]) != "formation.commun.evenements":
+        return "KO : le run réussi n'utilise pas la bonne table"
     if not any(resultat(r) == "FAILED" for r in runs[1:]):
         return "KO : aucun run en échec avant le run réussi"
     if not spark.catalog.tableExists(f"formation.{s}.l07_ticket"):

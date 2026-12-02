@@ -14,7 +14,7 @@ Le job `l07-<slug>` existe déjà : il compte les lignes d'une table et écrit l
    quel est le vrai nom ?
 
 3. Vous pouvez lancer le job mais pas le modifier. Cliquez la flèche à côté de **Run now**, puis
-   **Run now with different parameters** : remplacez `table_source` par la table correcte et lancez.
+   **Run now with different parameters** : remplacez `table_source` par le nom complet de la table correcte (`formation.commun.<nom>`) et lancez.
    Attendez que le run passe au vert.
 
 4. Dans **SQL Editor**, consignez la cause :
