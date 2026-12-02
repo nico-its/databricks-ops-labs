@@ -175,4 +175,5 @@ def test_preparer_reimporte_notebook_present(ws):
     ws.appels.clear()
     preparer.preparer(cfg, "s")
     imp = [a for a in ws.appels if a.startswith("workspace import")]
-    assert len(imp) == 1 and "--overwrite" in imp[0] and "l07_ingestion" in imp[0]
+    assert len(imp) == 2 and all("--overwrite" in a for a in imp)
+    assert any("l07_ingestion" in a for a in imp) and any("l06_tache" in a for a in imp)
