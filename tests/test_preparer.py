@@ -184,7 +184,7 @@ def test_preparer_journalise_nombre_de_lignes(ws, capsys):
 
 def test_notebook_qualifie_la_sortie():
     nb = (Path(preparer.RACINE) / "notebooks" / "l07_ingestion.py").read_text()
-    assert "formation.{schema}.l07_sortie" in nb and " {schema}.l07_sortie" not in nb
+    assert "formation.`{schema}`.l07_sortie" in nb and " {schema}.l07_sortie" not in nb
 
 
 def test_reinitialiser_supprime_depot_negatif_shared(ws):
@@ -212,3 +212,56 @@ def test_preparer_reimporte_notebook_present(ws):
     imp = [a for a in ws.appels if a.startswith("workspace import /Workspace/formation/notebooks/")]
     assert len(imp) == 2 and all("--overwrite" in a for a in imp)
     assert any("l07_ingestion" in a for a in imp) and any("l06_tache" in a for a in imp)
+
+
+class _Widgets:
+    def __init__(self, valeurs):
+        self.valeurs = valeurs
+
+    def text(self, nom, defaut):
+        self.valeurs.setdefault(nom, defaut)
+
+    def get(self, nom):
+        return self.valeurs[nom]
+
+
+class _Spark:
+    """current_user() du run = `moi` ; journalise le SQL."""
+    def __init__(self, moi):
+        self.moi, self.sql_vus = moi, []
+
+    def sql(self, s):
+        self.sql_vus.append(s)
+        valeur = preparer.slug(self.moi)
+        return type("R", (), {"first": lambda _self: [valeur]})()
+
+    def table(self, nom):
+        return type("T", (), {"count": lambda _self: 3})()
+
+
+def _ingestion(table_source, schema, moi="x.y@x.fr"):
+    from types import SimpleNamespace
+    spark = _Spark(moi)
+    nb = (Path(preparer.RACINE) / "notebooks" / "l07_ingestion.py").read_text()
+    exec(nb, {"dbutils": SimpleNamespace(widgets=_Widgets({"table_source": table_source, "schema": schema})),
+              "spark": spark})
+    return spark.sql_vus
+
+
+@pytest.mark.parametrize("table", ["system.access.audit", "formation.autre.t", "samples.nyctaxi",
+                                   "formation.commun.t'); DROP TABLE x; --", "formation.commun.t.u"])
+def test_ingestion_refuse_table_hors_perimetre(table):
+    with pytest.raises(ValueError, match="table_source refusée"):
+        _ingestion(table, "x_y")
+
+
+def test_ingestion_refuse_schema_d_un_autre():
+    with pytest.raises(ValueError, match="schema refusé"):
+        _ingestion("formation.commun.evenements", "autre")
+
+
+@pytest.mark.parametrize("table", ["formation.commun.evenements", "samples.nyctaxi.trips"])
+def test_ingestion_ecrit_dans_le_schema_de_l_identite(table):
+    vus = _ingestion(table, "x_y")
+    assert any(f"INSERT INTO formation.`x_y`.l07_sortie VALUES ('{table}', 3)" in s for s in vus)
+    assert _ingestion(table, "")  # paramètre vide : schéma déduit de l'identité

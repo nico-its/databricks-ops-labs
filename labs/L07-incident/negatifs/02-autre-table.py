@@ -1,6 +1,7 @@
 # Databricks notebook source
 # Négatif L07 : run en échec, puis run réussi mais sur une autre table que formation.commun.evenements.
-# Table lisible par le propriétaire du job (qui l'exécute) : une table du schéma apprenant ne l'est pas.
+# Le job tourne sous l'apprenant (run_as) : il faut une table que l'apprenant lit, et que le notebook
+# accepte (formation.commun.* ou samples.*) ; samples.nyctaxi.trips remplit les deux conditions.
 import re
 import time
 from databricks.sdk import WorkspaceClient
