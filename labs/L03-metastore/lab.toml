@@ -3,7 +3,7 @@ titre = "Metastore : table commentée, taguée, vue"
 jour = "J1"
 duree_min = 30
 etapes = ["etapes/01-metastore.md"]
-droits = ["USE CATALOG formation", "ALL PRIVILEGES ON SCHEMA ${schema}"]
+droits = ["USE CATALOG formation", "ALL PRIVILEGES ON SCHEMA ${schema}", "USE CATALOG samples (accordé par défaut à tous les utilisateurs)"]
 
 [[controles]]
 numero = 1

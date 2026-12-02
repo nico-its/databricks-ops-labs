@@ -48,6 +48,7 @@ Résultat attendu d'un contrôle : une valeur qui commence exactement par `OK`, 
 | Clé | Obligatoire | Rôle |
 |---|---|---|
 | `script` | oui | Chemin relatif du négatif. |
+| `motif` | non | Chaîne non vide. Le négatif doit rendre KO le contrôle visé pour cette raison : la raison (`KO : …`) doit contenir `motif`. Tant que le contrôle est KO pour une autre raison, la lane le rejoue toutes les 30 s jusqu'à `attente_ok_s` (900 s si absent) ; au-delà : code 1, « négatif rouge pour une autre raison ». |
 | `echecs` | oui | Liste non vide d'entiers, numéros de contrôles qui doivent échouer. Un numéro sans contrôle : refusé. |
 
 ## Variables

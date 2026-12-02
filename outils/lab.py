@@ -22,6 +22,7 @@ class Controle:
 class Negatif:
     script: Path
     echecs: list[int]
+    motif: str | None = None
 
 
 @dataclass(frozen=True)
@@ -102,7 +103,10 @@ def charger_lab(dossier: Path) -> Lab:
             inconnus = sorted(set(echecs) - numeros)
             if inconnus:
                 raise ErreurFormat(f"{g['script']}: contrôles inconnus {inconnus}")
-            negatifs.append(Negatif(_existant(dossier, g["script"]), list(echecs)))
+            motif = g.get("motif")
+            if motif is not None and (not isinstance(motif, str) or not motif):
+                raise ErreurFormat(f"{g['script']}: motif doit être une chaîne non vide")
+            negatifs.append(Negatif(_existant(dossier, g["script"]), list(echecs), motif))
         return Lab(t["id"], t["titre"], jour, duree, list(droits),
                    controles, corriges, negatifs, attente)
     except (OSError, tomllib.TOMLDecodeError, KeyError, TypeError) as e:

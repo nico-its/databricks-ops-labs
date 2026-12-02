@@ -335,3 +335,76 @@ def test_attente_ok_expire(ws, monkeypatch, tmp_path):
     lab, _ = _retard(ws, monkeypatch, tmp_path, 0, kos=99)
     v = lane.prouver_lab(lab, CFG)
     assert not v.vert and v.code == 1
+
+
+def _scenario(ws, monkeypatch, tmp_path, entete="", motif=None, negatif=("KO : x",), corrige=("OK",)):
+    """Lab MINI dont les contrôles suivent un script par phase ; horloge simulée (sleep avance le temps)."""
+    d = tmp_path / "lab"
+    shutil.copytree(MINI, d)
+    t = (d / "lab.toml").read_text()
+    if motif:
+        t = t.replace("echecs = [1]", f'echecs = [1]\nmotif = "{motif}"')
+    (d / "lab.toml").write_text(entete + t)
+    orig, appels = ws.sql, {"neg": 0, "ok": 0, "vierge": 0}
+    horloge = [0.0]
+
+    def sql(p, w, s, delai=180):
+        if "resultat" not in s:
+            return orig(p, w, s, delai)
+        phase = "neg" if "neg" in ws.etat else "ok" if "c1" in ws.etat else "vierge"
+        appels[phase] += 1
+        suite = {"neg": negatif, "ok": corrige, "vierge": ("KO : vierge",)}[phase]
+        sortie = suite[min(appels[phase], len(suite)) - 1]
+        return Resultat(1, [], "boum") if sortie is None else Resultat(0, [[sortie]], "")
+    monkeypatch.setattr(lane, "executer_sql", sql)
+    monkeypatch.setattr(lane.time, "sleep", lambda s: horloge.__setitem__(0, horloge[0] + s))
+    monkeypatch.setattr(lane.time, "monotonic", lambda: horloge[0])
+    return charger_lab(d), appels
+
+
+def test_negatif_motif_trouve_apres_attente(ws, monkeypatch, tmp_path):
+    lab, appels = _scenario(ws, monkeypatch, tmp_path, "attente_ok_s = 3600\n", "hors warehouse",
+                            negatif=("KO : aucun SHOW trouvé", "KO : SHOW hors warehouse"))
+    v = lane.prouver_lab(lab, CFG)
+    assert v.vert, v.etapes
+    assert appels["neg"] == 2
+
+
+def test_negatif_autre_raison_jusqu_a_expiration(ws, monkeypatch, tmp_path):
+    lab, appels = _scenario(ws, monkeypatch, tmp_path, "attente_ok_s = 90\n", "hors warehouse",
+                            negatif=("KO : aucun SHOW trouvé",))
+    v = lane.prouver_lab(lab, CFG)
+    assert not v.vert and v.code == 1
+    assert "autre raison" in json.dumps(v.etapes, ensure_ascii=False)
+    assert appels["neg"] == 4  # t = 0, 30, 60, 90 : le délai est respecté
+
+
+def test_negatif_motif_delai_par_defaut_900(ws, monkeypatch, tmp_path):
+    lab, appels = _scenario(ws, monkeypatch, tmp_path, "", "hors warehouse", negatif=("KO : autre",))
+    assert lane.prouver_lab(lab, CFG).code == 1
+    assert appels["neg"] == 31
+
+
+def test_negatif_motif_ok_echoue_vite(ws, monkeypatch, tmp_path):
+    lab, appels = _scenario(ws, monkeypatch, tmp_path, "attente_ok_s = 3600\n", "hors warehouse",
+                            negatif=("OK",))
+    assert lane.prouver_lab(lab, CFG).code == 1
+    assert appels["neg"] == 1
+
+
+def test_ko_attendu_sans_motif_jamais_rejoue(ws, monkeypatch, tmp_path):
+    lab, appels = _scenario(ws, monkeypatch, tmp_path, "attente_ok_s = 3600\n", negatif=("KO : x",))
+    assert lane.prouver_lab(lab, CFG).vert
+    assert appels["neg"] == 1 and appels["vierge"] == 1
+
+
+def test_attente_ok_erreur_echoue_vite(ws, monkeypatch, tmp_path):
+    lab, appels = _scenario(ws, monkeypatch, tmp_path, "attente_ok_s = 3600\n", corrige=(None,))
+    v = lane.prouver_lab(lab, CFG)
+    assert v.code == 1 and appels["ok"] == 1
+
+
+def test_attente_ok_borne_respectee(ws, monkeypatch, tmp_path):
+    lab, appels = _scenario(ws, monkeypatch, tmp_path, "attente_ok_s = 60\n", corrige=("KO : en retard",))
+    assert lane.prouver_lab(lab, CFG).code == 1
+    assert appels["ok"] == 3  # t = 0, 30, 60

@@ -111,14 +111,19 @@ def prouver_lab(lab: Lab, cfg: Config) -> Verdict:
     etapes: list[dict] = []
     code = 0
 
-    def attendre(etape: str, numero: int, attendu: str) -> None:
+    def attendre(etape: str, numero: int, attendu: str, motif: str | None = None) -> None:
         nonlocal code
         verdict, detail = _controle(lab, cfg, numero)
-        limite = time.monotonic() + (lab.attente_ok_s if attendu == "OK" else 0)
-        while verdict != "OK" and attendu == "OK" and time.monotonic() < limite:  # historique système en retard
+        # Attente seulement pour un OK espéré ou un KO à motif, et seulement sur KO (une ERREUR échoue vite).
+        delai = (lab.attente_ok_s if attendu == "OK" else (lab.attente_ok_s or 900) if motif else 0)
+        limite = time.monotonic() + delai
+        autre = lambda: verdict == "KO" and (attendu == "OK" or bool(motif) and motif not in detail)  # noqa: E731
+        while autre() and time.monotonic() < limite:  # historique système en retard
             time.sleep(min(30, max(0, limite - time.monotonic())))
             verdict, detail = _controle(lab, cfg, numero)
-        ok = verdict == attendu
+        ok = verdict == attendu and (motif is None or motif in detail)
+        if verdict == attendu and not ok:
+            detail = f"négatif rouge pour une autre raison : {detail}"
         etapes.append({"etape": etape, "controle": numero, "attendu": attendu, "obtenu": verdict,
                        "ok": ok, "detail": detail})
         if not ok:
@@ -145,7 +150,7 @@ def prouver_lab(lab: Lab, cfg: Config) -> Verdict:
                         _appliquer(lab, cfg, lab.corriges[n])
                 _appliquer(lab, cfg, g.script)
                 for n in sorted(g.echecs):
-                    attendre(f"négatif {g.script.name}", n, "KO")
+                    attendre(f"négatif {g.script.name}", n, "KO", g.motif)
             _remise_a_neuf(cfg)
             for i, n in enumerate(numeros):
                 _appliquer(lab, cfg, lab.corriges[n])
