@@ -14,15 +14,24 @@ from journal import journal  # noqa: E402
 from sans_secret import DATABRICKS, JWT, PEM_DEBUT, PREFIXES  # noqa: E402
 
 RACINE = Path(__file__).resolve().parent.parent
-# Valeurs fictives de config.exemple.toml : seules tolérées (comparaison exacte, casse ignorée).
-FACTICES = {"dbc-1a2b3c4d-5e6f.cloud.databricks.com", "00000000-1111-2222-3333-444444444444"}
+# Valeurs fictives (config.exemple.toml, tests) : seules tolérées (exacte, casse ignorée, `_` lu `-`).
+FACTICES = {"dbc-1a2b3c4d-5e6f.cloud.databricks.com", "00000000-1111-2222-3333-444444444444",
+            "11111111-2222-3333-4444-555555555555", "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
+            "0f1e2d3c-aaaa-bbbb-cccc-dddddddddddd", "0000000000000000"}
 ITS = re.compile(r"[\w.+-]+@(?:[\w-]+\.)*itsgroup\.com", re.I)
-UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
-# UUID à 40 caractères au plus après « account », fin de ligne et ligne suivante comprises.
-COMPTE = re.compile(r"account.{0,40}?" + UUID.pattern, re.I | re.S)
+# Hôte ITS nu (sous-domaine ou URL du domaine) ; le domaine précédé de `@` seul reste permis.
+HOTE_ITS = re.compile(r"(?<![\w@.-])(?:[\w-]+\.)*itsgroup\.com\b", re.I)
+# UUID nu, tirets ou soulignés (schéma d'un service principal) : compte, application, etc.
+UUID = re.compile(r"(?<![0-9a-f])[0-9a-f]{8}[-_][0-9a-f]{4}[-_][0-9a-f]{4}[-_][0-9a-f]{4}[-_][0-9a-f]{12}"
+                  r"(?![0-9a-f])", re.I)
+HEX16 = r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])"
+# 16 hex à 40 caractères au plus après « warehouse », fin de ligne et ligne suivante comprises.
+WAREHOUSE = re.compile(r"warehouse.{0,40}?" + HEX16, re.I | re.S)
+WORKSPACE = re.compile(r"\?o=\d+")
 # (catégorie, motif, exemptable) : seuls PEM/JWT/AKIA… du fichier de jeux d'essai sont exemptables.
 REGLES = [("secret", PREFIXES, True), ("secret", JWT, True), ("secret", PEM_DEBUT, True),
-          ("secret", DATABRICKS, False), ("its", ITS, False), ("compte", COMPTE, False)]
+          ("secret", DATABRICKS, False), ("its", ITS, False), ("its", HOTE_ITS, False), ("uuid", UUID, False),
+          ("warehouse", WAREHOUSE, False), ("workspace", WORKSPACE, False)]
 # Jeux d'essai de faux secrets (clés PEM, JWT, AKIA) : chemin exact relatif au dépôt.
 FIXTURE = "tests/test_sans_secret.py"
 
@@ -41,7 +50,8 @@ def _relatif(chemin: str) -> str:
 
 
 def _valeur(cat: str, m: re.Match) -> str:
-    return UUID.findall(m.group())[-1] if cat == "compte" else m.group()
+    v = re.findall(HEX16, m.group(), re.I)[-1] if cat == "warehouse" else m.group()
+    return v.lower().replace("_", "-")
 
 
 def _scanner_texte(chemin: str, texte: str) -> list[Trouvaille]:
@@ -54,8 +64,8 @@ def _scanner_texte(chemin: str, texte: str) -> list[Trouvaille]:
         for cat, motif, exemptable in REGLES:
             if exemptable and _relatif(courant) == FIXTURE:
                 continue
-            cible = fenetre if cat == "compte" else ligne
-            if any(_valeur(cat, m).lower() not in FACTICES for m in motif.finditer(cible)):
+            cible = fenetre if cat == "warehouse" else ligne
+            if any(_valeur(cat, m) not in FACTICES for m in motif.finditer(cible)):
                 trouvees.append(Trouvaille(chemin, n, cat))
     return trouvees
 

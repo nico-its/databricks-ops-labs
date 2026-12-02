@@ -65,11 +65,38 @@ def test_hote_multi_etiquettes_et_majuscules(tmp_path):
         assert len(scan_depot.scanner([_fichier(tmp_path, "https://" + h)])) == 1
 
 
-def test_compte_gap_et_ligne_suivante(tmp_path):
-    assert len(scan_depot.scanner([_fichier(tmp_path, "ACCOUNT ID is " + UUID_F)])) == 1
-    t = scan_depot.scanner([_fichier(tmp_path, "account_id:\n  " + UUID_F)])
-    assert len(t) == 1 and t[0].ligne == 1
-    assert scan_depot.scanner([_fichier(tmp_path, "account " + "x" * 60 + UUID_F)]) == []
+def test_uuid_nu_tirets_et_soulignes(tmp_path):
+    for u in (UUID_F, UUID_F.replace("-", "_"), "ACCOUNT ID is " + UUID_F.upper(), "account " + "x" * 60 + UUID_F):
+        assert [t.motif for t in scan_depot.scanner([_fichier(tmp_path, u)])] == ["uuid"], u
+
+
+def test_uuid_factices_toleres(tmp_path):
+    for u in ("00000000-1111-2222-3333-" + "444444444444", "11111111_2222_3333_4444_" + "555555555555",
+              "0f1e2d3c-4b5a-6978-8796-" + "a5b4c3d2e1f0", "0F1E2D3C_aaaa_bbbb_cccc_" + "dddddddddddd"):
+        assert scan_depot.scanner([_fichier(tmp_path, u)]) == [], u
+
+
+HEX16 = "0123456789" + "abcdef"
+
+
+def test_warehouse_id(tmp_path):
+    for texte in ("warehouse_id = " + HEX16, "WAREHOUSE " + "x" * 30 + HEX16, "warehouse:\n  " + HEX16):
+        t = scan_depot.scanner([_fichier(tmp_path, texte)])
+        assert [x.motif for x in t] == ["warehouse"] and t[0].ligne == 1, texte
+    assert scan_depot.scanner([_fichier(tmp_path, "warehouse " + "x" * 60 + HEX16)]) == []
+    assert scan_depot.scanner([_fichier(tmp_path, "warehouse " + HEX16 + "0")]) == []  # 17 hex : pas un id
+    assert scan_depot.scanner([_fichier(tmp_path, 'warehouse_id = "' + "0" * 16 + '"')]) == []  # factice
+
+
+def test_workspace_id_o(tmp_path):
+    t = scan_depot.scanner([_fichier(tmp_path, "https://h/?o=" + "1234567890")])
+    assert [x.motif for x in t] == ["workspace"]
+    assert scan_depot.scanner([_fichier(tmp_path, "?o=abc")]) == []
+
+
+def test_hote_its_nu(tmp_path):
+    for h in ("intranet.its" + "group.com", "https://its" + "group.com/x", "A.ITS" + "GROUP.COM"):
+        assert [x.motif for x in scan_depot.scanner([_fichier(tmp_path, h)])] == ["its"], h
 
 
 def test_dapi_dose_casse_et_underscore(tmp_path):
