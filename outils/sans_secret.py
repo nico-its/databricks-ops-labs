@@ -1,4 +1,4 @@
-"""Masquage de secrets (porté de klastro-labs, ADR 0002) : `sans_secret(x)` garde la structure.
+"""Masquage de secrets (porté d'un dépôt modèle interne, ADR 0002) : `sans_secret(x)` garde la structure.
 
 Ajouts Databricks : hôtes `*.cloud.databricks.com`, jetons `dapi…`/`dose…`, UUID (tirets ou
 soulignés : noms de schéma de service principal).

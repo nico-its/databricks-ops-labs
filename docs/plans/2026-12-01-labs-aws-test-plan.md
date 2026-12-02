@@ -1,6 +1,6 @@
 # Plan de test
 Produit par /plan-eng-review le 2026-12-01
-Branche : feat/databricks-parcours-page (dépôt `ia`) ; cible : `nico-its/databricks-ops-labs`
+Branche : feat/databricks-parcours-page (dépôt privé) ; cible : `nico-its/databricks-ops-labs`
 Dépôt : nico-its/ia
 
 ## Pages et routes concernées

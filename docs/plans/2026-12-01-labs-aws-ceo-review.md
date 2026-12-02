@@ -3,18 +3,18 @@
 Date : 2026-12-01 · `/plan-ceo-review` · Mode : **SCOPE REDUCTION** (choix explicite : routage core team, ligne plan-rev « scope cut »)
 Plan : `2026-12-01-labs-aws-plan.md` · Spec : `../arch/2026-12-01-labs-aws-spec.md`
 
-Le design doc amont existe déjà : `its/databricks/conception/niveau-2-aws-2026-11-25.md` et les documents du dossier. L'offre `/office-hours` n'a donc pas été faite.
+Le design doc amont existe déjà : les notes de conception du niveau 2 AWS (dépôt privé) et les documents du dossier. L'offre `/office-hours` n'a donc pas été faite.
 
 ## Étape 0
 
 **0A Prémisse.** Le vrai problème : le parcours AWS forme sans aucune pratique, alors que les deux cours n'ont pas de lab. Le plan s'y attaque directement, puisque ses labs sont prouvés dans le vrai workspace. Coût de l'inaction : des badges sans geste, et un niveau 2 AWS impossible.
 
 **0B Existant réutilisé.**
-- Le format de lab, la lane et le filtre de secrets de `klastro-labs` (`outils/klastro_mcp.py:107`, `docs/reference/format-lab.md`, ADR-0001 et ADR-0002).
-- La page du parcours `its/databricks/parcours-databricks-ops.html`.
+- Le format de lab, la lane et le filtre de secrets d'un dépôt modèle interne (son `docs/reference/format-lab.md`, ADR-0001 et ADR-0002).
+- La page du parcours (privée).
 - Les décisions du fichier `conception/niveau-2-aws-2026-11-25.md`.
 
-On ne reconstruit que l'adaptateur Databricks (CLI à la place de MCP Klastro).
+On ne reconstruit que l'adaptateur Databricks (CLI à la place de MCP de la plateforme de labs).
 
 **0C État cible.**
 ```
@@ -31,7 +31,7 @@ On ne reconstruit que l'adaptateur Databricks (CLI à la place de MCP Klastro).
 | Ligne | Verdict | Résumé | Preuve |
 |---|---|---|---|
 | premise-table | finding | 4 prémisses non vérifiées : forme de l'API statements, droits du propriétaire de la vue sur `system.*`, commande `bundle`, sortie du notebook. Toutes sont portées par la tâche 0 du plan | plan, Tâche 0, étapes 4 à 7 |
-| already-done | pass | `nico-its/databricks-ops-labs` n'existe pas (`gh repo view` : « Could not resolve ») ; aucun commit `its/databricks` depuis 00dde41 | `git log -- its/databricks` |
+| already-done | pass | `nico-its/databricks-ops-labs` n'existe pas (`gh repo view` : « Could not resolve ») ; aucun commit dans le dossier du parcours (dépôt privé) depuis 00dde41 | `git log` du dossier du parcours |
 | surface-check | finding | CLI absente du poste : `databricks api post`, `jobs submit`, `repos create`, `bundle` ne sont pas vérifiés par `--help`. Repris par la tâche 0 | `which databricks` : not found |
 | binding-decisions | pass | Décisions opérateur respectées : serverless, WU, sans IAM, dépôt public `nico-its`, labs dans les 3 jours | `conception/niveau-2-aws-2026-11-25.md` |
 | numbers | finding | Durées (J1 ~6 h 15, etc.), coût ≤ 5 $ par apprenant, 1 Go : `[estimated]`, à remesurer à la première session | spec §1.4, ADR-005 |

@@ -5,9 +5,8 @@
 > Date : 2026-12-01
 > Portée : labs L01 à L12 (L13 en démonstration) du parcours « Databricks Ops, en 3 jours », version AWS
 > Niveau : M
-> Documents liés : `its/databricks/conception/niveau-2-aws-2026-11-25.md` (notes et décisions),
-> `its/databricks/conception/socle-ops-8-items.md` (8 gestes), `its/databricks/parcours-databricks-ops.html`
-> (page du parcours), dépôt modèle `peounimate/coreteam-ia/klastro-labs` (format de lab, lane, ADR-0001 et ADR-0002)
+> Documents liés (privés) : notes et décisions de conception du niveau 2 AWS, liste des 8 gestes du socle Ops,
+> page du parcours, et un dépôt modèle interne (format de lab, lane, ADR-0001 et ADR-0002)
 
 Ce document est destiné à être copié tel quel dans le dépôt public des labs. Il ne contient donc
 aucun identifiant ITS : ni `account_id`, ni URL de workspace, ni adresse e-mail, ni nom de client.
@@ -55,7 +54,7 @@ cours, faite le 2026-12-01, a produit 13 labs candidats (notes, section « Labs 
 Il faut maintenant les rendre exécutables, prouvés et publiables dans un dépôt public.
 
 L'enjeu de calendrier est simple : sans ces labs, la variante AWS reste purement théorique. Le
-format de lab prouvé par une lane existe déjà dans `klastro-labs`, et il peut être repris.
+format de lab prouvé par une lane existe déjà dans un dépôt modèle interne, et il peut être repris.
 
 ### 1.2 Objectifs
 
@@ -80,7 +79,7 @@ format de lab prouvé par une lane existe déjà dans `klastro-labs`, et il peut
 - Les labs de la variante Azure, qui restent ceux de Microsoft Learn.
 - Le niveau 2 complet (les 8 gestes en contrôle « sans aide » sur un environnement neutre). Ces
   labs en couvrent une partie, sans s'y substituer.
-- Une plateforme de lab hébergée (Klastro, Coder) : l'apprenant travaille dans le workspace réel.
+- Une plateforme de lab hébergée (SaaS de labs, Coder) : l'apprenant travaille dans le workspace réel.
 
 ### 1.4 Objectifs de qualité
 
@@ -111,10 +110,10 @@ format de lab prouvé par une lane existe déjà dans `klastro-labs`, et il peut
 | Environnement | Workspace Databricks sur AWS, **serverless uniquement** | Pas de cluster à piloter : les labs utilisent des notebooks serverless, des jobs serverless et un SQL warehouse serverless. Les gestes liés au cluster (policy, runtime, Spark UI) sortent du périmètre (ADR-002) |
 | Organisation | Apprenants **workspace users**, sans IAM AWS | Tout objet privilégié (catalogue, warehouse, grants sur `system`, SP) est créé par la préparation formateur. La lane doit tourner sous une identité WU pour ne pas produire de faux verts (ADR-002, §5.2) |
 | Conformité | Dépôt **public**, sans donnée sensible | Les valeurs propres à ITS sont en configuration locale ignorée par Git, et un scan bloque le push (ADR-003, §8.1) |
-| Organisation | Le groupe GitLab `peounimate` est **privé** (constaté le 2026-12-01) ; le dépôt public est créé sous le compte GitHub `nico-its` | CI en GitHub Actions (`.github/workflows/`), pas en GitLab CI (ADR-003) |
+| Organisation | Le groupe GitLab interne est **privé** (constaté le 2026-12-01) ; le dépôt public est créé sous le compte GitHub `nico-its` | CI en GitHub Actions (`.github/workflows/`), pas en GitLab CI (ADR-003) |
 | Ressource | Coût réel sur une facture ITS, et warehouse serverless facturé à la seconde | Le warehouse est fourni par le formateur avec un auto-stop court. Le nettoyage supprime les jobs planifiés. L12 mesure le coût (§8.3) |
 | Environnement | Connexion par la console du compte avec l'adresse ITS. À la première connexion, il faut parfois redemander le code | `not-architecture-shaping` : c'est un prérequis déjà écrit dans la page du parcours |
-| Convention | Format de lab, lane et filtre de secrets déjà écrits dans `klastro-labs` (Python stdlib) | Même arborescence et même invariant rouge/vert, outillage en Python stdlib plus la CLI `databricks` (ADR-001, ADR-004) |
+| Convention | Format de lab, lane et filtre de secrets déjà écrits dans un dépôt modèle interne (Python stdlib) | Même arborescence et même invariant rouge/vert, outillage en Python stdlib plus la CLI `databricks` (ADR-001, ADR-004) |
 | Processus | Routage core team : spec → plan → revues → exécution TDD → e2e → revue → `/cso` → ADR → ship | Les outils (lane, préparation, scan) ont des tests unitaires. Le dépôt reçoit ses propres ADR dans `docs/adrs/` |
 | Ressource | 3 jours AWS déjà chargés de 2 h, 6,5 h et 6,5 h de cours | 8 h 45 de labs ne tiennent pas en entier : certains labs passent en « pour aller plus loin » (ADR-005) |
 
@@ -146,7 +145,7 @@ system tables, ni le contenu des cours.
 | Identité de test WU | Service | Jeton OAuth M2M | Exécution de la lane sous droits WU | Profil CLI dédié | Mêmes droits qu'un apprenant, ni plus ni moins |
 | Dépôt Git public | Fichier | Push des sources | Pages publiques | Git, GitHub `nico-its/<nom à fixer au plan>` | 0 valeur ITS (§1.4) |
 | Dépôt Git de test pour L08 | Système | Clone, commit, push par l'apprenant | Historique visible | HTTPS, dépôt public dédié, en lecture seule pour le partage | Sans jeton commité |
-| Page du parcours (artefact privé) | Fichier | Liens vers les consignes | Étapes « exercice » dans les jours AWS | HTML, `its/databricks/parcours-databricks-ops.html` | Lien de connexion avec `account_id` seulement ici |
+| Page du parcours (artefact privé) | Fichier | Liens vers les consignes | Étapes « exercice » dans les jours AWS | HTML, page du parcours (privée) | Lien de connexion avec `account_id` seulement ici |
 
 Matrice des droits :
 
@@ -178,7 +177,7 @@ Matrice des droits :
 
 | Objectif ou contrainte | Stratégie | Où |
 | --- | --- | --- |
-| P0 Labs prouvés | Reprendre le format de `klastro-labs` (sources versionnées, corrigés, négatifs déclarés) et sa lane : l'invariant rouge/vert/négatif est vérifié sur le vrai workspace, pas seulement relu | §5.2, §6.1, ADR-001 |
+| P0 Labs prouvés | Reprendre le format du dépôt modèle interne (sources versionnées, corrigés, négatifs déclarés) et sa lane : l'invariant rouge/vert/négatif est vérifié sur le vrai workspace, pas seulement relu | §5.2, §6.1, ADR-001 |
 | P0 Confidentialité | Séparer le code public de la configuration locale ignorée. Scan par motifs en pre-push et en CI. Rapports filtrés avant écriture | §8.1, ADR-003 |
 | P1 Droits minimaux | Lane sous une identité de test WU. Chaque `lab.toml` déclare ses droits, et la préparation n'accorde que ceux-là | §5.2, §6.2, ADR-002 |
 | P1 Coût | Warehouse fourni avec auto-stop. Nettoyage systématique des jobs et des schémas. Mesure par L12 et par la lane | §6.3, §8.3 |
@@ -188,7 +187,7 @@ Matrice des droits :
 | Dépôt public | Voir P0 Confidentialité | ADR-003 |
 | Groupe GitLab privé | Dépôt public sur GitHub `nico-its`, CI GitHub Actions | ADR-003 |
 | Coût réel sur facture | Voir P1 Coût | §8.3 |
-| Format `klastro-labs`, Python stdlib | Outillage stdlib plus la CLI `databricks` | ADR-004 |
+| Format du dépôt modèle interne, Python stdlib | Outillage stdlib plus la CLI `databricks` | ADR-004 |
 | Routage core team | Tests unitaires de l'outillage, ADR dans le dépôt | §8.4 |
 | 3 jours déjà chargés | Labs du tronc dans les jours, labs complémentaires en « pour aller plus loin » | ADR-005 |
 
@@ -216,8 +215,8 @@ flowchart LR
 | Contenu des labs | Consigne, contrôle, corrigé, négatifs et droits de chaque lab L01 à L12. **Ne contient pas** les gestes IAM ni le compute classique (ADR-002). L13 n'est qu'un script de démonstration | Fichiers Markdown, SQL et shell, `lab.toml` | Aucune à l'écriture | Un contrôle par lab, affichant `OK` ou `KO` | `labs/LNN-<nom>/` (`lab.toml`, `etapes/NN-<nom>.md`, `controles/NN.sql` ou `.sh`, `corriges/NN.*`, `negatifs/NN-<nom>.*`), `demos/L13-run-as/` | Contrôle qui passe pour une mauvaise raison |
 | Préparation et nettoyage | Crée et détruit les objets d'une session : catalogue, schémas, grants, données, job cassé de L07, notebooks fournis | `python3 outils/preparer.py --session <nom>`, `outils/nettoyer.py --session <nom>` | CLI `databricks`, configuration locale | Rejouable sans effet de bord, nettoyage complet | `outils/preparer.py`, `outils/nettoyer.py`, `preparation/` (SQL et données) | Oubli de nettoyage, donc coût |
 | Lane de preuve | Prouve l'invariant de chaque lab sous identité WU, écrit un rapport | `python3 outils/lane.py labs/LNN-<nom>`, ou `--tous` | CLI `databricks`, préparation, filtre | ≤ 15 min pour les 12 labs | `outils/lane.py`, `rapports/` | Faux vert si l'identité est trop privilégiée |
-| Garde-fous du dépôt public | Bloquent toute valeur ITS dans les sources et les rapports | Hook `pre-push`, job CI, fonction `sans_secret()` | Python stdlib | 0 fuite sur la branche par défaut | `outils/sans_secret.py` (repris de `sans_mot_de_passe`, ADR-0002 de `klastro-labs`), `outils/scan_depot.py`, `.githooks/pre-push`, `.github/workflows/ci.yml`, `.gitignore`, `config.exemple.toml` | Motif manquant |
-| Insertion au parcours | Étapes « exercice » dans les jours AWS, avec un lien vers chaque consigne publique | HTML | Contenu des labs publié | Lien valide pour chaque lab | `its/databricks/parcours-databricks-ops.html` (dépôt privé `ia`) | Lien cassé après un renommage |
+| Garde-fous du dépôt public | Bloquent toute valeur ITS dans les sources et les rapports | Hook `pre-push`, job CI, fonction `sans_secret()` | Python stdlib | 0 fuite sur la branche par défaut | `outils/sans_secret.py` (repris de `sans_mot_de_passe`, ADR-0002 du dépôt modèle interne), `outils/scan_depot.py`, `.githooks/pre-push`, `.github/workflows/ci.yml`, `.gitignore`, `config.exemple.toml` | Motif manquant |
+| Insertion au parcours | Étapes « exercice » dans les jours AWS, avec un lien vers chaque consigne publique | HTML | Contenu des labs publié | Lien valide pour chaque lab | la page du parcours (privée) | Lien cassé après un renommage |
 
 ### 5.2 Niveau 2 : la lane de preuve
 
@@ -316,7 +315,7 @@ sequenceDiagram
 | Préparation et nettoyage | Outils formateur | Poste de l'auteur | Profil admin du workspace |
 | Lane de preuve | Outils formateur | Poste de l'auteur | Profil WU de test, jamais en CI (ADR-003) |
 | Garde-fous du dépôt public | Dépôt des labs, CI | CI et poste | Hook `pre-push` activé par `git config core.hooksPath .githooks` |
-| Insertion au parcours | Étapes « exercice » | Page privée | Dépôt privé `ia` |
+| Insertion au parcours | Étapes « exercice » | Page privée | Dépôt privé |
 
 ---
 
@@ -332,7 +331,7 @@ sequenceDiagram
 
 ### 8.2 Journalisation
 
-Niveau **unique**, comme `klastro-labs` : l'outillage fait quelques centaines de lignes, s'exécute
+Niveau **unique**, comme le dépôt modèle interne : l'outillage fait quelques centaines de lignes, s'exécute
 à la main et produit un rapport structuré. Plusieurs niveaux de log n'apporteraient rien.
 
 - **MUST** : chaque outil écrit sur stderr des lignes `[lane|prep|net] HH:MM:SSZ message`, une par appel au workspace et une par verdict.
@@ -351,7 +350,7 @@ Niveau **unique**, comme `klastro-labs` : l'outillage fait quelques centaines de
 
 ### 8.4 Tests
 
-- **MUST** : TDD sur l'outillage (`tests/`, `python3 -m pytest`), avec un faux workspace qui simule la CLI `databricks`, sur le modèle de `faux_klastro.py`.
+- **MUST** : TDD sur l'outillage (`tests/`, `python3 -m pytest`), avec un faux workspace qui simule la CLI `databricks`, sur le modèle du faux client du dépôt modèle interne.
 - **MUST** : chaque lab a au moins un négatif déclaré, avec les contrôles qu'il doit faire échouer.
 - **MUST** : la preuve e2e est la lane réelle sous identité WU. Son rapport vert est exigé avant la fusion d'un lab.
 - **SHOULD** : un pair non-auteur joue L01 à L05 avant la première session (scénario Q5).
@@ -368,13 +367,13 @@ Niveau **unique**, comme `klastro-labs` : l'outillage fait quelques centaines de
 
 ## 9. Décisions d'architecture
 
-### ADR-001 : sources versionnées et lane de preuve, sur le modèle de `klastro-labs`
+### ADR-001 : sources versionnées et lane de preuve, sur le modèle du dépôt modèle interne
 
 - **Statut** : Proposed
-- **Contexte** : les labs sont joués sans formateur. Un contrôle faux laisse l'apprenant croire à une réussite. Le format éprouvé dans `klastro-labs` (ADR-0001) prouve un invariant rouge/vert/négatif, mais il cible Klastro. Ici, la cible est un workspace réel, partagé et facturé.
+- **Contexte** : les labs sont joués sans formateur. Un contrôle faux laisse l'apprenant croire à une réussite. Le format éprouvé dans un dépôt modèle interne (ADR-0001) prouve un invariant rouge/vert/négatif, mais il cible une plateforme de labs hébergée. Ici, la cible est un workspace réel, partagé et facturé.
 - **Décision** : chaque lab est un dossier versionné (`lab.toml`, `etapes/`, `controles/`, `corriges/`, `negatifs/`). La lane prouve l'invariant sur le workspace AWS avant chaque session et avant chaque fusion.
   - Alternative rejetée A : des pages de consigne seules, à la manière de MS Learn. Rejetée, car aucune preuve que le contrôle distingue le bon geste du mauvais.
-  - Alternative rejetée B : une plateforme de lab hébergée (Klastro). Rejetée, car le geste Ops se fait dans le vrai workspace, avec ses droits.
+  - Alternative rejetée B : une plateforme de lab hébergée. Rejetée, car le geste Ops se fait dans le vrai workspace, avec ses droits.
 - **Conséquences** :
   - Positives : contrôles prouvés, même discipline que les autres labs du pôle, format déjà documenté.
   - Négatives : il faut écrire et maintenir un négatif par lab, et chaque passage de lane consomme un peu de compute.
@@ -393,7 +392,7 @@ Niveau **unique**, comme `klastro-labs` : l'outillage fait quelques centaines de
 ### ADR-003 : dépôt public, configuration locale, scan bloquant, lane jamais en CI
 
 - **Statut** : Accepted (dépôt public GitHub `nico-its`, décision opérateur du 2026-12-01)
-- **Contexte** : l'opérateur veut un dépôt public. Le groupe `peounimate` est privé, donc un projet public ne peut pas y vivre : le dépôt est créé sous le compte GitHub `nico-its`. Une fuite dans un dépôt public est définitive, puisque l'historique la conserve.
+- **Contexte** : l'opérateur veut un dépôt public. Le groupe GitLab interne est privé, donc un projet public ne peut pas y vivre : le dépôt est créé sous le compte GitHub `nico-its`. Une fuite dans un dépôt public est définitive, puisque l'historique la conserve.
 - **Décision** : le dépôt est public. Toute valeur ITS est en configuration locale ignorée. Un scan tourne en `pre-push` et en CI. La lane, qui a besoin d'un jeton, ne tourne que sur le poste de l'auteur.
   - Alternative rejetée A : dépôt privé et export périodique vers un miroir public. Rejetée, car deux sources de vérité et un export à oublier.
   - Alternative rejetée B : lane en CI avec un jeton en variable masquée. Rejetée, car un jeton de workspace exposé à un pipeline public, pour un gain faible (la lane tourne avant les sessions).
@@ -405,7 +404,7 @@ Niveau **unique**, comme `klastro-labs` : l'outillage fait quelques centaines de
 ### ADR-004 : outillage en Python stdlib plus la CLI `databricks`
 
 - **Statut** : Proposed
-- **Contexte** : `klastro-labs` est en Python stdlib, et les formateurs installent déjà la CLI pour L08 et L09. Un SDK ajoute une dépendance à épingler dans un dépôt public.
+- **Contexte** : le dépôt modèle interne est en Python stdlib, et les formateurs installent déjà la CLI pour L08 et L09. Un SDK ajoute une dépendance à épingler dans un dépôt public.
 - **Décision** : les outils appellent la CLI `databricks` par `subprocess` (`api post /api/2.0/sql/statements`, `jobs`, `bundle`) et ne parsent que du JSON.
   - Alternative rejetée A : `databricks-sdk` pour Python. Rejetée, car c'est une dépendance hors stdlib et un environnement virtuel à maintenir pour les formateurs.
   - Alternative rejetée B : Terraform (provider `databricks`) pour la préparation. Rejetée, car il faut un état Terraform à garder hors du dépôt public, pour un gain faible sur des objets de session éphémères.
@@ -461,7 +460,7 @@ Niveau **unique**, comme `klastro-labs` : l'outillage fait quelques centaines de
 
 | Dette | Origine | Impact | Condition de remboursement | Raison du report |
 | --- | --- | --- | --- | --- |
-| `sans_secret` copié de `klastro-labs` plutôt que partagé | Deux dépôts distincts, l'un public | Correctifs à reporter à la main | Un troisième dépôt en a besoin : extraire un module partagé | Le partage entre un dépôt privé et un dépôt public complique la publication |
+| `sans_secret` copié du dépôt modèle interne plutôt que partagé | Deux dépôts distincts, l'un public | Correctifs à reporter à la main | Un troisième dépôt en a besoin : extraire un module partagé | Le partage entre un dépôt privé et un dépôt public complique la publication |
 | Pas de preuve automatique à chaque push (ADR-003) | Lane hors CI | Une régression peut passer jusqu'à la lane suivante | Runner privé avec jeton WU de lecture seule | Coût et risque d'un jeton en CI |
 
 ---
