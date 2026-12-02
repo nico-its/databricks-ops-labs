@@ -303,3 +303,35 @@ def test_garde_system_passe_seulement_sur_code_4(ws, code):
     v = lane.prouver_lab(charger_lab(MINI), CFG)
     assert v.code == code and "garde system" in json.dumps(v.etapes, ensure_ascii=False)
     assert not any("resultat" in a for a in _sql_appels(ws))
+
+
+def _retard(ws, monkeypatch, tmp_path, delai_s, kos):
+    """Contrôle en retard : KO les `kos` premières fois après le corrigé, puis OK."""
+    d = tmp_path / "lab"
+    shutil.copytree(MINI, d)
+    t = (d / "lab.toml").read_text()
+    (d / "lab.toml").write_text(f"attente_ok_s = {delai_s}\n" + t)
+    orig, vus = ws.sql, {"n": 0}
+
+    def sql(p, w, s, delai=180):
+        if "resultat" in s and "c1" in ws.etat and "neg" not in ws.etat:
+            vus["n"] += 1
+            if vus["n"] <= kos:
+                return Resultat(0, [["KO : en retard"]], "")
+        return orig(p, w, s, delai)
+    monkeypatch.setattr(lane, "executer_sql", sql)
+    monkeypatch.setattr(lane.time, "sleep", lambda s: None)
+    return charger_lab(d), vus
+
+
+def test_attente_ok_rejoue_le_controle(ws, monkeypatch, tmp_path):
+    lab, vus = _retard(ws, monkeypatch, tmp_path, 3600, kos=2)
+    v = lane.prouver_lab(lab, CFG)
+    assert v.vert, v.etapes
+    assert vus["n"] == 3
+
+
+def test_attente_ok_expire(ws, monkeypatch, tmp_path):
+    lab, _ = _retard(ws, monkeypatch, tmp_path, 0, kos=99)
+    v = lane.prouver_lab(lab, CFG)
+    assert not v.vert and v.code == 1

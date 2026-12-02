@@ -151,3 +151,15 @@ def test_id_invalide(copie, id_):
     _modifier(copie, 'id = "MINI"', f'id = "{id_}"')
     with pytest.raises(ErreurFormat, match="id invalide"):
         charger_lab(copie)
+
+
+def test_attente_ok_s(copie):
+    assert charger_lab(copie).attente_ok_s == 0
+    _modifier(copie, 'id = "MINI"', 'id = "MINI"\nattente_ok_s = 90')
+    assert charger_lab(copie).attente_ok_s == 90
+    _modifier(copie, "attente_ok_s = 90", "attente_ok_s = -1")
+    with pytest.raises(ErreurFormat, match="attente_ok_s"):
+        charger_lab(copie)
+    _modifier(copie, "attente_ok_s = -1", 'attente_ok_s = "90"')
+    with pytest.raises(ErreurFormat, match="attente_ok_s"):
+        charger_lab(copie)

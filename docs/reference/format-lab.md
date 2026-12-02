@@ -30,6 +30,7 @@ labs/<lab>/
 | `duree_min` | oui | Durée prévue, en minutes. |
 | `etapes` | oui | Liste de chemins relatifs vers `etapes/*.md`. |
 | `droits` | oui | Liste de droits à accorder à l'apprenant ; `${nom}` est remplacé par `rendre`. |
+| `attente_ok_s` | non | Entier ≥ 0 (défaut 0). Quand un contrôle est attendu `OK`, la lane le rejoue toutes les 30 s jusqu'à `OK` ou jusqu'à ce délai (secondes). Pour un contrôle qui lit une table système en retard (`system.query.history`). |
 
 ### `[[controles]]`
 

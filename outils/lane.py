@@ -114,6 +114,10 @@ def prouver_lab(lab: Lab, cfg: Config) -> Verdict:
     def attendre(etape: str, numero: int, attendu: str) -> None:
         nonlocal code
         verdict, detail = _controle(lab, cfg, numero)
+        limite = time.monotonic() + (lab.attente_ok_s if attendu == "OK" else 0)
+        while verdict != "OK" and attendu == "OK" and time.monotonic() < limite:  # historique système en retard
+            time.sleep(min(30, max(0, limite - time.monotonic())))
+            verdict, detail = _controle(lab, cfg, numero)
         ok = verdict == attendu
         etapes.append({"etape": etape, "controle": numero, "attendu": attendu, "obtenu": verdict,
                        "ok": ok, "detail": detail})
