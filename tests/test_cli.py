@@ -2,6 +2,7 @@ import json
 import os
 import stat
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -197,7 +198,37 @@ def test_lancer_retire_l_auth_de_l_environnement(monkeypatch):
     monkeypatch.setenv("DATABRICKS_HOST", "h")
     monkeypatch.setenv("DATABRICKS_CONFIG_FILE", "/f")
     vu = {}
-    monkeypatch.setattr(cli.subprocess, "run", lambda *a, **kw: vu.update(kw) or None)
-    cli._lancer(["x"], 5)
+
+    def popen(*a, **kw):
+        vu.update(kw)
+        raise OSError("arrêt du test")
+    monkeypatch.setattr(cli.subprocess, "Popen", popen)
+    with pytest.raises(OSError):
+        cli._lancer(["x"], 5)
     assert "DATABRICKS_TOKEN" not in vu["env"] and "DATABRICKS_HOST" not in vu["env"]
     assert vu["env"]["DATABRICKS_CONFIG_FILE"] == "/f"
+
+
+@pytest.fixture
+def cli_bloquee(tmp_path, monkeypatch):
+    """Faux `databricks` qui dort 60 s et laisse un petit-enfant tenir stdout ; PID dans `pid`."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    exe = bin_ / "databricks"
+    exe.write_text(f"#!/bin/sh\nsleep 60 &\necho $! > {tmp_path / 'pid'}\nsleep 60\n")
+    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{bin_}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(cli, "_version_ok", True)
+    # Veille macOS : time.monotonic (mach_absolute_time) s'arrête, les délais de subprocess aussi.
+    monkeypatch.setattr(cli.subprocess, "_time", lambda: 0.0)
+    return tmp_path / "pid"
+
+
+@pytest.mark.parametrize("appel", [lambda: cli.executer_cmd("p", ["x"], delai=1),
+                                   lambda: cli.executer_sql("p", "wh", "select 1", delai=1)])
+def test_delai_dur_en_temps_mur_groupe_tue(cli_bloquee, appel):
+    debut = time.time()
+    assert appel().code == 3
+    assert time.time() - debut < 2 * 1 + 5  # deux essais de 1 s, plus la marge
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(cli_bloquee.read_text()), 0)  # petit-enfant tué avec le groupe

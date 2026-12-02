@@ -2,7 +2,9 @@
 import json
 import os
 import re
+import signal
 import subprocess
+import threading
 import time
 from dataclasses import dataclass
 
@@ -66,11 +68,31 @@ def env_sans_auth() -> dict[str, str]:
 
 
 def _lancer(args: list[str], delai: float) -> subprocess.CompletedProcess:
-    try:
-        return subprocess.run(["databricks", *args], capture_output=True, text=True, timeout=delai,
-                              env=env_sans_auth())
-    except subprocess.TimeoutExpired as e:
-        raise _Delai from e
+    """Lance la CLI ; au-delà de `delai` secondes de temps mur, tue son groupe et lève _Delai.
+
+    Temps mur et non `timeout=` : sous macOS l'horloge monotone de subprocess s'arrête pendant la
+    veille, un délai de 180 s y a duré ~1 h. Le groupe est tué pour qu'aucun descendant ne garde
+    les tubes ouverts.
+    """
+    p = subprocess.Popen(["databricks", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, env=env_sans_auth(), start_new_session=True)
+    sorties: dict[str, str] = {}
+    lecteurs = [threading.Thread(target=lambda n=n, f=f: sorties.__setitem__(n, f.read()), daemon=True)
+                for n, f in (("out", p.stdout), ("err", p.stderr))]
+    for t in lecteurs:
+        t.start()
+    fin = time.time() + delai
+    while any(t.is_alive() for t in lecteurs) or p.poll() is None:
+        if time.time() >= fin:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            p.wait()
+            raise _Delai
+        for t in lecteurs:
+            t.join(0.05)
+    return subprocess.CompletedProcess(p.args, p.returncode, sorties["out"], sorties["err"])
 
 
 def _verifier_version() -> Resultat | None:
@@ -142,15 +164,15 @@ def _statut(r: dict) -> dict:
 
 
 def _statement(profil: str, warehouse_id: str, sql: str, delai: float) -> Resultat:
-    fin = time.monotonic() + delai
+    fin = time.time() + delai
     corps = json.dumps({"warehouse_id": warehouse_id, "statement": sql, "wait_timeout": "50s"})
     r = _json(["api", "post", "/api/2.0/sql/statements", "--json", corps], profil, delai)
     id_ = _cle(r, "statement_id")
     while _statut(r).get("state") in ("PENDING", "RUNNING"):
-        if time.monotonic() >= fin:
+        if time.time() >= fin:
             raise _Delai
         time.sleep(2)
-        r = _json(["api", "get", f"/api/2.0/sql/statements/{id_}"], profil, max(fin - time.monotonic(), 1))
+        r = _json(["api", "get", f"/api/2.0/sql/statements/{id_}"], profil, max(fin - time.time(), 1))
     statut = _statut(r)
     if statut.get("state") == "SUCCEEDED":
         res = r.get("result", {})
@@ -202,7 +224,7 @@ def executer_notebook(profil: str, chemin_workspace: str, parametres: dict[str, 
     """
     if (echec := _verifier_version()):
         return echec
-    fin = time.monotonic() + delai
+    fin = time.time() + delai
     corps = json.dumps({"run_name": "labs-outils", "tasks": [{"task_key": "c", "notebook_task": {
         "notebook_path": chemin_workspace, "base_parameters": parametres}}]})
     run_id = None
@@ -216,7 +238,7 @@ def executer_notebook(profil: str, chemin_workspace: str, parametres: dict[str, 
                 raise _Inattendu("'state' n'est pas un objet")
             if etat.get("life_cycle_state") in {"TERMINATED"} | ETATS_ECHEC:
                 break
-            if time.monotonic() >= fin:
+            if time.time() >= fin:
                 _annuler(profil, run_id)
                 return _fin(3, f"run {run_id} non terminé après {delai} s")
             time.sleep(SONDAGE_NOTEBOOK)
