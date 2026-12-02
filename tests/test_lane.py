@@ -264,12 +264,12 @@ def test_controle_sh_delai_donne_code_3(ws, monkeypatch, tmp_path):
 
 
 def test_erreur_de_format_en_cours_de_lane(ws, tmp_path):
-    lab, d = _copie(tmp_path, controle=(".sql", "SELECT ${inconnue} AS resultat"))
+    lab, d = _copie(tmp_path, corrige=(".sql", "SELECT ${inconnue}"))
     cfg = tmp_path / "c.toml"
     cfg.write_text(f'profil_formateur="f"\nprofil_wu="w"\nemail_wu="{WU}"\nwarehouse_id="wh1"\n'
                    'apprenants=[]\ndepot_public="https://exemple.invalide/depot"\n')
     assert lane.main(["--config", str(cfg), str(d)]) == 7
-    assert ws.reinits == 2  # remise à neuf initiale + finally
+    assert ws.reinits == 4  # initiale, négatif, avant corrigé (erreur ici) + finally
     assert list((tmp_path / "rapports").glob("*-MINI.json"))
     assert lane.prouver_lab(lab, CFG).etapes[-1]["etape"] == "arrêt"
 

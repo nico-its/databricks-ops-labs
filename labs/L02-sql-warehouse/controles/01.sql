@@ -8,4 +8,4 @@ FROM formation.commun.mes_requetes h
 WHERE h.statement_type = 'SHOW'
   AND h.start_time > current_timestamp() - INTERVAL 24 HOURS
   AND h.start_time > coalesce((SELECT max(created) FROM formation.information_schema.schemata
-                               WHERE schema_name = '${slug}'), TIMESTAMP '1970-01-01')
+                               WHERE schema_name = regexp_replace(lower(split(current_user(), '@')[0]), '[^a-z0-9]', '_')), TIMESTAMP '1970-01-01')

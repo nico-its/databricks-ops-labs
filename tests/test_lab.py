@@ -163,3 +163,9 @@ def test_attente_ok_s(copie):
     _modifier(copie, "attente_ok_s = -1", 'attente_ok_s = "90"')
     with pytest.raises(ErreurFormat, match="attente_ok_s"):
         charger_lab(copie)
+
+
+def test_controle_avec_variable(copie):
+    (copie / "controles/01.sql").write_text("SELECT '${schema}'")
+    with pytest.raises(ErreurFormat, match="contrôle avec variable"):
+        charger_lab(copie)

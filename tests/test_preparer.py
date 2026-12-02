@@ -37,7 +37,7 @@ def _ordre(appels, *fragments):
 def test_preparer_cree_tout(ws):
     assert preparer.preparer(_cfg(["a.b@x.fr", "c@x.fr"]), "s") == 0
     _ordre(ws.appels, "CREATE CATALOG IF NOT EXISTS formation", "CREATE SCHEMA IF NOT EXISTS formation.commun",
-           "CREATE VIEW formation.commun.mon_audit", "CREATE VIEW formation.commun.mes_requetes",
+           "CREATE OR REPLACE VIEW formation.commun.mon_audit", "CREATE OR REPLACE VIEW formation.commun.mes_requetes",
            "CREATE OR REPLACE TABLE formation.commun.evenements", "workspace import",
            "CREATE SCHEMA IF NOT EXISTS formation.a_b",
            "GRANT USE CATALOG ON CATALOG formation TO `a.b@x.fr`",
@@ -59,7 +59,17 @@ def test_preparer_rejoue_sans_ecraser_job(ws):
     assert preparer.preparer(cfg, "s") == 0
     ws.appels.clear()
     assert preparer.preparer(cfg, "s") == 0
-    assert not [a for a in ws.appels if "jobs create" in a or "jobs reset" in a or "CREATE" in a]
+    assert not [a for a in ws.appels if "jobs create" in a or "jobs reset" in a
+                or ("CREATE" in a and "CREATE OR REPLACE VIEW" not in a)]
+
+
+def test_preparer_remplace_les_vues_existantes(ws):
+    cfg = _cfg(["x@x.fr"])
+    assert preparer.preparer(cfg, "s") == 0
+    ws.appels.clear()
+    assert preparer.preparer(cfg, "s") == 0
+    for nom in ("mon_audit", "mes_requetes"):
+        assert any(f"CREATE OR REPLACE VIEW formation.commun.{nom} " in a for a in ws.appels)
 
 
 def test_preparer_refuse_collision_slug(ws, capsys):

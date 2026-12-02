@@ -94,12 +94,9 @@ def _tables(schema: str, table: str) -> str:
 
 
 def _vue(cfg: Config, nom: str) -> None:
-    """Crée la vue `nom` de 05-vues.sql si absente."""
-    if _existe(cfg, _tables("commun", nom)):
-        journal(OUTIL, f"vue {nom} déjà présente")
-        return
+    """Vue de 05-vues.sql : contenu du dépôt, recréée à chaque passage (comme les notebooks)."""
     _sql(cfg, next(s for s in _instructions("05-vues.sql") if f"commun.{nom} " in s))
-    journal(OUTIL, f"vue {nom} créée")
+    journal(OUTIL, f"vue {nom} mise à jour")
 
 
 def _evenements(cfg: Config) -> None:

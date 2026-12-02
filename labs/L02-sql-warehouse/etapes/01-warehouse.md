@@ -16,6 +16,8 @@ Objectif : lancer une requête sur un SQL warehouse et la retrouver dans l'histo
 5. Une requête lancée depuis un notebook serverless n'utilise pas de SQL warehouse : elle ne
    compte pas pour ce lab.
 
+Note : le texte de vos requêtes est masqué dans l'historique système ; le contrôle reconnaît donc la requête par son type (`SHOW`) et non par un commentaire. Toute commande `SHOW` lancée sur le warehouse convient.
+
 L'historique peut avoir quelques minutes de retard. Si le contrôle répond `KO`, attendez
 puis relancez-le.
 

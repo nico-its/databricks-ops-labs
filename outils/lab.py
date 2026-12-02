@@ -80,6 +80,8 @@ def charger_lab(dossier: Path) -> Lab:
             chemin = _existant(dossier, c["fichier"])
             if chemin.suffix not in SORTES:
                 raise ErreurFormat(f"extension inconnue: {c['fichier']}")
+            if "${" in chemin.read_text(encoding="utf-8"):
+                raise ErreurFormat(f"contrôle avec variable: {c['fichier']}")
             controles.append(Controle(n, chemin, SORTES[chemin.suffix]))
             candidats = [dossier / "corriges" / f"{n:02d}{ext}" for ext in SORTES]
             trouves = [p for p in candidats if p.is_file()]
