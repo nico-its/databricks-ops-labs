@@ -1,0 +1,18 @@
+id = "L01"
+titre = "Visite du workspace"
+jour = "J1"
+duree_min = 30
+etapes = ["etapes/01-visite.md"]
+droits = ["USE CATALOG formation", "ALL PRIVILEGES ON SCHEMA ${schema}"]
+
+[[controles]]
+numero = 1
+fichier = "controles/01.sql"
+
+[[negatifs]]
+script = "negatifs/01-metastore-vide.sql"
+echecs = [1]
+
+[[negatifs]]
+script = "negatifs/02-mauvais-utilisateur.sql"
+echecs = [1]

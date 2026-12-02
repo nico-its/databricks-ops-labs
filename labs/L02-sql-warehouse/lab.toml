@@ -1,0 +1,15 @@
+id = "L02"
+titre = "SQL warehouse et historique des requêtes"
+jour = "J1"
+duree_min = 30
+etapes = ["etapes/01-warehouse.md"]
+droits = ["USE CATALOG formation", "SELECT ON SCHEMA formation.commun"]
+attente_ok_s = 900
+
+[[controles]]
+numero = 1
+fichier = "controles/01.sql"
+
+[[negatifs]]
+script = "negatifs/01-notebook-serverless.py"
+echecs = [1]
