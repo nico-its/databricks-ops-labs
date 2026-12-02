@@ -1,5 +1,5 @@
-"""Chargement de la configuration des labs (fichier JSON local, hors dépôt)."""
-import json
+"""Chargement de la configuration des labs (fichier TOML local, hors dépôt)."""
+import tomllib
 from dataclasses import dataclass, fields
 from pathlib import Path
 
@@ -27,13 +27,13 @@ class Config:
 
 
 def charger_config(chemin: Path) -> Config:
-    """Lit `chemin` ; lève ErreurFormat si le JSON est invalide ou si une clé manque."""
+    """Lit `chemin` ; lève ErreurFormat si le TOML est invalide ou si une clé manque."""
     try:
-        brut = json.loads(Path(chemin).read_text())
-    except (OSError, ValueError) as e:
-        raise ErreurFormat(f"config illisible: {e}") from e
+        brut = tomllib.loads(Path(chemin).read_text())
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise ErreurFormat(f"config illisible : {e}") from e
     if not isinstance(brut, dict):
-        raise ErreurFormat("config: objet JSON attendu")
+        raise ErreurFormat("config: table TOML attendue")
     manque = [f.name for f in fields(Config) if f.name not in brut]
     if manque:
         raise ErreurFormat(f"clés manquantes: {', '.join(manque)}")
