@@ -1,0 +1,15 @@
+id = "L06"
+titre = "Job multi-tâches"
+jour = "J1"
+duree_min = 45
+etapes = ["etapes/01-job.md"]
+droits = ["USE CATALOG formation", "ALL PRIVILEGES ON SCHEMA ${schema}"]
+
+[[controles]]
+numero = 1
+fichier = "controles/01.py"
+
+[[negatifs]]
+script = "negatifs/01-planification-active.py"
+echecs = [1]
+motif = "planification non en pause"

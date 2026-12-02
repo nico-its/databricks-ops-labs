@@ -1,0 +1,15 @@
+id = "L07"
+titre = "Diagnostic d'un incident de job"
+jour = "J3"
+duree_min = 45
+etapes = ["etapes/01-incident.md"]
+droits = ["USE CATALOG formation", "ALL PRIVILEGES ON SCHEMA ${schema}"]
+
+[[controles]]
+numero = 1
+fichier = "controles/01.py"
+
+[[negatifs]]
+script = "negatifs/01-relance-sans-correction.py"
+echecs = [1]
+motif = "dernier run en échec"
