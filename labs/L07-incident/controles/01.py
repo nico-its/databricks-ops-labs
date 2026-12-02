@@ -39,7 +39,7 @@ def verifier():
         return "KO : dernier run en échec"
     if table_du_run(w, runs[0]) != "formation.commun.evenements":
         return "KO : le run réussi n'utilise pas la bonne table"
-    if not any(resultat(r) == "FAILED" for r in runs[1:]):
+    if not any(resultat(r) in ("FAILED", "INTERNAL_ERROR") for r in runs[1:]):  # INTERNAL_ERROR : pas de result_state
         return "KO : aucun run en échec avant le run réussi"
     if not spark.catalog.tableExists(f"formation.{s}.l07_ticket"):
         return "KO : table l07_ticket absente"

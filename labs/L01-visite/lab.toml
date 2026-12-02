@@ -12,7 +12,9 @@ fichier = "controles/01.sql"
 [[negatifs]]
 script = "negatifs/01-metastore-vide.sql"
 echecs = [1]
+motif = "la colonne m (metastore) est vide"
 
 [[negatifs]]
 script = "negatifs/02-mauvais-utilisateur.sql"
 echecs = [1]
+motif = "la colonne u doit valoir current_user()"

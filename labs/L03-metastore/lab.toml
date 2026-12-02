@@ -12,3 +12,4 @@ fichier = "controles/01.sql"
 [[negatifs]]
 script = "negatifs/01-sans-vue.sql"
 echecs = [1]
+motif = "vue v_ventes absente"

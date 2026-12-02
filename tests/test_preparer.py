@@ -39,13 +39,13 @@ def test_preparer_cree_tout(ws):
     _ordre(ws.appels, "CREATE CATALOG IF NOT EXISTS formation", "CREATE SCHEMA IF NOT EXISTS formation.commun",
            "CREATE OR REPLACE VIEW formation.commun.mon_audit", "CREATE OR REPLACE VIEW formation.commun.mes_requetes",
            "CREATE OR REPLACE TABLE formation.commun.evenements", "workspace import",
-           "CREATE SCHEMA IF NOT EXISTS formation.a_b",
+           "CREATE SCHEMA IF NOT EXISTS formation.`a_b`",
            "GRANT USE CATALOG ON CATALOG formation TO `a.b@x.fr`",
            "GRANT USE SCHEMA, SELECT ON SCHEMA formation.commun TO `a.b@x.fr`",
-           "GRANT ALL PRIVILEGES ON SCHEMA formation.a_b TO `a.b@x.fr`",
+           "GRANT ALL PRIVILEGES ON SCHEMA formation.`a_b` TO `a.b@x.fr`",
            "permissions update warehouses wh1", "jobs create", "permissions update jobs",
-           "CREATE SCHEMA IF NOT EXISTS formation.c", "GRANT ALL PRIVILEGES ON SCHEMA formation.c TO `c@x.fr`")
-    assert any("GRANT ALL PRIVILEGES ON SCHEMA formation.11111111_2222_3333_4444_555555555555 TO `" + WU
+           "CREATE SCHEMA IF NOT EXISTS formation.`c`", "GRANT ALL PRIVILEGES ON SCHEMA formation.`c` TO `c@x.fr`")
+    assert any("GRANT ALL PRIVILEGES ON SCHEMA formation.`11111111_2222_3333_4444_555555555555` TO `" + WU
                in a for a in ws.appels)  # le WU de test est préparé aussi
     perm = [a for a in ws.appels if a.startswith("permissions update jobs")]
     assert '"user_name": "a.b@x.fr"' in perm[0] and '"CAN_MANAGE_RUN"' in perm[0]
@@ -107,7 +107,7 @@ def test_reinitialiser_supprime_objets_lab(ws):
                 {"id": 8, "url": "https://autre.invalide/r", "path": "/Users/x@x.fr/autre"}]
     ws.appels.clear()
     assert preparer.reinitialiser(cfg, "x@x.fr") == 0
-    _ordre(ws.appels, "DROP SCHEMA IF EXISTS formation.`x` CASCADE", "CREATE SCHEMA IF NOT EXISTS formation.x")
+    _ordre(ws.appels, "DROP SCHEMA IF EXISTS formation.`x` CASCADE", "CREATE SCHEMA IF NOT EXISTS formation.`x`")
     assert "jobs delete 1" in ws.appels and "jobs delete 2" in ws.appels
     assert [a for a in ws.appels if a.startswith("repos delete")] == ["repos delete 7"]
     assert "schema:x" in ws.existe
@@ -119,7 +119,7 @@ def test_preparer_rejoue_droits_si_schema_existe_sans_grants(ws):
     preparer.preparer(cfg, "s")
     ws.appels.clear()  # schéma et job présents, droits supposés perdus (passage interrompu)
     assert preparer.preparer(cfg, "s") == 0
-    assert any("GRANT ALL PRIVILEGES ON SCHEMA formation.x TO `x@x.fr`" in a for a in ws.appels)
+    assert any("GRANT ALL PRIVILEGES ON SCHEMA formation.`x` TO `x@x.fr`" in a for a in ws.appels)
     assert any(a.startswith("permissions update warehouses wh1") for a in ws.appels)
     assert any(a.startswith("permissions update jobs") and "CAN_MANAGE_RUN" in a for a in ws.appels)
     assert not [a for a in ws.appels if "jobs create" in a]
