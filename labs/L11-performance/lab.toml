@@ -1,0 +1,20 @@
+id = "L11"
+titre = "Performance : Query profile, CLUSTER BY, OPTIMIZE"
+jour = "J1"
+duree_min = 45
+etapes = ["etapes/01-performance.md"]
+droits = ["USE CATALOG formation", "SELECT ON SCHEMA formation.commun", "ALL PRIVILEGES ON SCHEMA ${schema}"]
+
+[[controles]]
+numero = 1
+fichier = "controles/01.sql"
+
+[[negatifs]]
+script = "negatifs/01-cluster-sans-optimize.sql"
+echecs = [1]
+motif = "OPTIMIZE absent"
+
+[[negatifs]]
+script = "negatifs/02-optimize-avant-cluster.sql"
+echecs = [1]
+motif = "OPTIMIZE absent"
