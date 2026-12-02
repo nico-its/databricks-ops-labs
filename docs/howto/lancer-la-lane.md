@@ -1,0 +1,43 @@
+# Comment lancer la lane de preuve
+
+Vous allez rejouer un lab (ou tous) sous l'identité du WU de test et lire le verdict.
+
+## Prérequis
+
+Une session préparée, à jour après le dernier `git pull` ([Préparer une session](preparer-une-session.md)).
+
+## Étapes
+
+1. Un lab :
+
+   ```bash
+   caffeinate -i python3 outils/lane.py labs/L04-grants-audit
+   ```
+
+   Tous les labs : `caffeinate -i python3 outils/lane.py --tous`. `caffeinate -i` est nécessaire sur macOS : la mise en veille arrête les minuteurs d'attente.
+2. Lisez la dernière ligne : `<lab>: VERT` ou `ROUGE (code N)`. Le rapport JSON est écrit dans `rapports/` (ignoré par Git).
+3. Pour coller un résumé dans une PR publique, utilisez le rapport : les secrets et UUID y sont masqués.
+
+## Latences à attendre
+
+| Lab | Cause | Attente |
+|---|---|---|
+| L04 | `system.access.audit` en retard : mesuré une fois à 5-7 min | la lane réessaie toutes les 30 s, jusqu'à 15 min |
+| L02 | `system.query.history` en retard : environ 5-6 min | même mécanisme, jusqu'à 15 min |
+| L09 | déploiement du bundle | jusqu'à 5 min |
+| Contrôles notebook | démarrage serverless | 25 à 60 s chacun |
+
+## Vérification
+
+Code de sortie 0 = tout vert. Sinon le premier code non nul est renvoyé.
+
+## Dépannage
+
+| Code | Sens |
+|---|---|
+| 1 | contrôle ou négatif rouge (« négatif rouge pour une autre raison » : le contrôle échoue, mais pas pour le motif attendu) |
+| 3 | délai dépassé |
+| 4 | droit refusé, ou garde de sécurité : WU admin, ou WU qui lit `system.*` |
+| 7 | configuration ou format de lab invalide |
+
+Tests de l'outillage : `python3 -m pytest -q`. Scan de confidentialité : `python3 outils/scan_depot.py` (0 = propre, 6 = trouvaille).
