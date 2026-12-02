@@ -42,7 +42,7 @@ Le groupe de compte `formation-binome` n'est pas nécessaire : L04 utilise le gr
    python3 outils/nettoyer.py --session <nom> --config config.local.toml
    ```
 
-   `--orphelins` supprime aussi les schémas `lane_*` de plus de 24 h. Le warehouse n'est jamais supprimé.
+   Le warehouse n'est jamais supprimé.
 
 ## Vérification
 
