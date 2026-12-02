@@ -205,6 +205,8 @@ def supprimer_objets(cfg: Config, email: str) -> None:
         else:
             _sql(cfg, f"DROP SCHEMA IF EXISTS formation.`{s}` CASCADE")
             journal("net", f"schéma {s} supprimé")
+    # Fichiers du déploiement bundle de L09 (absent = code ignoré).
+    executer_cmd(cfg.profil_formateur, ["workspace", "delete", f"/Users/{email}/.bundle/l09-bundle", "--recursive"])
 
 
 def reinitialiser(cfg: Config, email: str) -> int:

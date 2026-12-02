@@ -39,7 +39,7 @@ labs/<lab>/
 | `numero` | oui | Numéro du contrôle, entier, unique (un doublon est refusé). |
 | `fichier` | oui | Chemin relatif ; l'extension fixe la sorte. |
 
-Un contrôle est exécutable tel quel par l'apprenant (collé dans le SQL editor, ou notebook lancé) : il ne contient donc aucune variable `${…}` (refusé : « contrôle avec variable »). Il dérive le schéma de `current_user()` avec la même expression que `SLUG_SQL` (`outils/identite.py`). Les variables restent permises dans les corrigés et les négatifs, qui ne servent qu'à la lane.
+Un contrôle est exécutable tel quel par l'apprenant (collé dans le SQL editor, ou notebook lancé) : il ne contient donc aucune variable de lane `${schema}`, `${slug}` ou `${depot_public}` (refusé : « contrôle avec variable »). La syntaxe shell (`${VAR:-défaut}`) reste permise ; un contrôle `.sh` lit `DEPOT_PUBLIC` avec une valeur par défaut. Il dérive le schéma de `current_user()` avec la même expression que `SLUG_SQL` (`outils/identite.py`). Les variables restent permises dans les corrigés et les négatifs, qui ne servent qu'à la lane.
 
 Résultat attendu d'un contrôle : une valeur qui commence exactement par `OK`, ou par `KO : ` suivi du motif. La lane (hors `outils/lab.py`) applique cette règle.
 

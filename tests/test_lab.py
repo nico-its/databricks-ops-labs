@@ -171,6 +171,14 @@ def test_controle_avec_variable(copie):
         charger_lab(copie)
 
 
+def test_controle_syntaxe_shell_permise(copie):
+    (copie / "controles/01.sql").write_text("echo ${DEPOT_PUBLIC:-x} ${HOME}")
+    charger_lab(copie)
+    (copie / "controles/01.sql").write_text("echo ${depot_public}")
+    with pytest.raises(ErreurFormat, match="contrôle avec variable"):
+        charger_lab(copie)
+
+
 def test_motif_negatif(copie):
     assert charger_lab(copie).negatifs[0].motif is None
     _modifier(copie, "echecs = [1]", 'echecs = [1]\nmotif = "raison"')

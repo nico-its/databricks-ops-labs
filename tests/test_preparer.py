@@ -111,6 +111,7 @@ def test_reinitialiser_supprime_objets_lab(ws):
     assert "jobs delete 1" in ws.appels and "jobs delete 2" in ws.appels
     assert [a for a in ws.appels if a.startswith("repos delete")] == ["repos delete 7"]
     assert "schema:x" in ws.existe
+    assert "workspace delete /Users/x@x.fr/.bundle/l09-bundle --recursive" in ws.appels
 
 
 def test_preparer_rejoue_droits_si_schema_existe_sans_grants(ws):
