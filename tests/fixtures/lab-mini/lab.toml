@@ -1,0 +1,14 @@
+id = "MINI"
+titre = "Lab minimal"
+jour = "J1"
+duree_min = 10
+etapes = ["etapes/01-a.md"]
+droits = ["USE CATALOG formation", "ALL PRIVILEGES ON SCHEMA ${schema}"]
+
+[[controles]]
+numero = 1
+fichier = "controles/01.sql"
+
+[[negatifs]]
+script = "negatifs/01-faux.sql"
+echecs = [1]
