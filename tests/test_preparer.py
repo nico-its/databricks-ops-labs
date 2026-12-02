@@ -54,6 +54,19 @@ def test_preparer_cree_tout(ws):
     job = ws.jobs["l07-a_b"][1]
     assert job["tasks"][0]["notebook_task"]["base_parameters"]["table_source"] == "formation.commun.evenement"
     assert job["tasks"][0]["notebook_task"]["notebook_path"] == "/Workspace/formation/notebooks/l07_ingestion"
+    assert job["run_as"] == {"user_name": "a.b@x.fr"}  # le run tourne sous l'apprenant, pas sous le formateur
+    assert ws.jobs["l07-" + preparer.slug(WU)][1]["run_as"] == {"service_principal_name": WU}
+
+
+def test_preparer_rejoue_run_as_sur_job_existant(ws):
+    cfg = _cfg(["x@x.fr"])
+    preparer.preparer(cfg, "s")
+    id_ = ws.jobs["l07-x"][0]
+    ws.appels.clear()
+    preparer.preparer(cfg, "s")
+    maj = [a for a in ws.appels if a.startswith("jobs update --json ")]  # CLI : pas d'argument positionnel avec --json
+    assert maj and json.loads(maj[0].split("--json ", 1)[1]) == {"job_id": id_,
+                                                                  "new_settings": {"run_as": {"user_name": "x@x.fr"}}}
 
 
 def test_dossier_formation_en_lecture_seule_pour_users(ws):

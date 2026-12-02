@@ -142,9 +142,13 @@ def _notebooks(cfg: Config) -> None:
                 _importer(cfg, f"{DOSSIER_FORMATION}/controles/{lab.id}", c.chemin)
 
 
+def _principal(principal: str) -> dict:
+    """`{user_name: …}` pour une adresse, `{service_principal_name: …}` pour un UUID (service principal)."""
+    return {"service_principal_name" if _UUID.fullmatch(principal) else "user_name": principal}
+
+
 def _acl(principal: str, niveau: str) -> dict:
-    cle = "service_principal_name" if _UUID.fullmatch(principal) else "user_name"
-    return {"access_control_list": [{cle: principal, "permission_level": niveau}]}
+    return {"access_control_list": [{**_principal(principal), "permission_level": niveau}]}
 
 
 def _job_id(cfg: Config, nom: str) -> int | None:
@@ -155,11 +159,17 @@ def _job_id(cfg: Config, nom: str) -> int | None:
 def _job_l07(cfg: Config, email: str) -> None:
     nom = f"l07-{slug(email)}"
     id_ = _job_id(cfg, nom)
+    # run_as : le run tourne sous l'apprenant, jamais sous le formateur qui crée le job (sinon un apprenant
+    # qui modifie le notebook exécute son code avec les droits admin). Pour un service principal, le
+    # formateur doit avoir le rôle « Service principal: User » sur lui.
+    run_as = {"run_as": _principal(email)}
     if id_ is not None:
         journal(OUTIL, f"job {nom} déjà présent")
+        # Rejoué à chaque passage : un job créé avant ce réglage tournait sous le formateur.
+        _cmd(cfg, "jobs", "update", "--json", json.dumps({"job_id": id_, "new_settings": run_as}))
     else:
-        reglages = (RACINE / "jobs" / "l07.json").read_text(encoding="utf-8").replace("{slug}", slug(email))
-        id_ = json.loads(_cmd(cfg, "jobs", "create", "--json", reglages).lignes[0][0])["job_id"]
+        reglages = json.loads((RACINE / "jobs" / "l07.json").read_text(encoding="utf-8").replace("{slug}", slug(email)))
+        id_ = json.loads(_cmd(cfg, "jobs", "create", "--json", json.dumps({**reglages, **run_as})).lignes[0][0])["job_id"]
         journal(OUTIL, f"job {nom} créé")
     # Droits rejoués à chaque passage (sans effet s'ils sont déjà posés) : reprend un passage interrompu.
     _cmd(cfg, "permissions", "update", "jobs", str(id_), "--json", json.dumps(_acl(email, "CAN_MANAGE_RUN")))

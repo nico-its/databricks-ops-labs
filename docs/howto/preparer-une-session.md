@@ -13,6 +13,7 @@ Le formateur est admin du workspace. Il demande à l'admin du workspace :
 | Service principal de test (WU) | Entitlements `workspace-access` et `databricks-sql-access`, dans le seul groupe `users` (jamais admin : la lane refuse un WU admin). Secret OAuth M2M de 90 jours : **à renouveler avant l'expiration**. `CAN_USE` sur le warehouse. |
 | System tables | Schémas `access` et `query` activés (état `MANAGED`). |
 | Warehouse dédié | Serverless SQL 2X-Small, auto-stop 5 min. Les apprenants reçoivent `CAN_USE` dessus. |
+| Rôle sur le WU de test | Le formateur a le rôle **Service principal: User** sur le service principal de test (en plus de *Manager*) : sans lui, `preparer.py` ne peut pas créer le job de L07 avec `run_as` = le WU (« must have 'servicePrincipal.user' role »). Interface : **Settings**, **Identity and access**, **Service principals**, le WU, onglet **Permissions**, **Grant access**. Pour un apprenant (adresse e-mail), un admin du workspace peut poser `run_as` sans rôle supplémentaire. |
 
 Le groupe de compte `formation-binome` n'est pas nécessaire : L04 utilise le groupe intégré `account users`.
 
