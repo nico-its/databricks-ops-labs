@@ -41,8 +41,10 @@ Votre schéma est `formation.<votre_schéma>` : le nom est votre identifiant, ob
    ORDER BY event_time DESC;
    ```
 
-Le journal d'audit système est alimenté avec du retard (de quelques minutes à plusieurs
-dizaines de minutes) : si la requête de l'étape 4 ne rend rien, continuez et relancez-la plus tard.
+Le journal d'audit système est alimenté avec du retard : environ 5 à 10 min, jusqu'à 15 min.
+Attendez ce délai avant de lancer le contrôle ; si la requête de l'étape 4 ne rend pas encore
+les deux changements (GRANT puis REVOKE), relancez-la plus tard. Ne relancez pas l'étape 1
+après le GRANT : cela recrée la table et efface la preuve.
 
 Contrôle : exécutez `controles/01.sql` dans le SQL Editor. Résultat attendu : `OK`. Si vous
 obtenez `KO : audit non visible (latence), relancer plus tard`, le droit est bien retiré :
