@@ -59,8 +59,7 @@ def test_preparer_rejoue_sans_ecraser_job(ws):
     assert preparer.preparer(cfg, "s") == 0
     ws.appels.clear()
     assert preparer.preparer(cfg, "s") == 0
-    assert not [a for a in ws.appels if "jobs create" in a or "jobs reset" in a or "CREATE" in a
-                or "workspace import" in a]
+    assert not [a for a in ws.appels if "jobs create" in a or "jobs reset" in a or "CREATE" in a]
 
 
 def test_preparer_refuse_collision_slug(ws, capsys):
@@ -158,3 +157,12 @@ def test_reinitialiser_ignore_depot_d_un_homonyme(ws):
                 {"id": 2, "url": DEPOT, "path": "/Users/a@x.fr/depot"}]
     preparer.reinitialiser(cfg, "a@x.fr")
     assert [a for a in ws.appels if a.startswith("repos delete")] == ["repos delete 2"]
+
+
+def test_preparer_reimporte_notebook_present(ws):
+    cfg = _cfg(["x@x.fr"])
+    preparer.preparer(cfg, "s")
+    ws.appels.clear()
+    preparer.preparer(cfg, "s")
+    imp = [a for a in ws.appels if a.startswith("workspace import")]
+    assert len(imp) == 1 and "--overwrite" in imp[0] and "l07_ingestion" in imp[0]

@@ -117,15 +117,12 @@ def _evenements(cfg: Config) -> None:
 
 
 def _notebooks(cfg: Config) -> None:
+    """Notebooks du dépôt : réimportés à chaque passage (contenu du dépôt, pas objet d'apprenant)."""
+    _cmd(cfg, "workspace", "mkdirs", f"{DOSSIER_FORMATION}/notebooks")
     for nb in sorted((RACINE / "notebooks").glob("*.py")):
-        chemin = f"{DOSSIER_FORMATION}/notebooks/{nb.stem}"
-        if executer_cmd(cfg.profil_formateur, ["workspace", "get-status", chemin]).code == 0:
-            journal(OUTIL, f"notebook {nb.stem} déjà présent")
-            continue
-        _cmd(cfg, "workspace", "mkdirs", f"{DOSSIER_FORMATION}/notebooks")
-        _cmd(cfg, "workspace", "import", chemin, "--file", str(nb), "--language", "PYTHON",
-             "--format", "SOURCE", "--overwrite")
-        journal(OUTIL, f"notebook {nb.stem} importé")
+        _cmd(cfg, "workspace", "import", f"{DOSSIER_FORMATION}/notebooks/{nb.stem}", "--file", str(nb),
+             "--language", "PYTHON", "--format", "SOURCE", "--overwrite")
+        journal(OUTIL, f"notebook {nb.stem} mis à jour")
 
 
 def _acl(principal: str, niveau: str) -> dict:
