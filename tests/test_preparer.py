@@ -6,6 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "outils"))
 import preparer  # noqa: E402
+from cli import Resultat  # noqa: E402
 from config import Config  # noqa: E402
 from faux_workspace import FauxWorkspace  # noqa: E402
 
@@ -278,3 +279,124 @@ def test_ingestion_ecrit_dans_le_schema_de_l_identite(table):
     vus = _ingestion(table, "x_y")
     assert any(f"INSERT INTO formation.`x_y`.l07_sortie VALUES ('{table}', 3)" in s for s in vus)
     assert _ingestion(table, "")  # paramètre vide : schéma déduit de l'identité
+
+
+def _remplacer(ws, monkeypatch, prefixe, resultat):
+    """Les commandes qui commencent par `prefixe` rendent `resultat` (après passage dans le faux)."""
+    orig = ws.cmd
+
+    def cmd(profil, args, delai=180, relance=True):
+        r = orig(profil, args, delai, relance)
+        return resultat if " ".join(args).startswith(prefixe) else r
+    monkeypatch.setattr(preparer, "executer_cmd", cmd)
+
+
+def test_job_l07_create_sans_relance(ws):
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 0
+    assert ws.sans_relance and all(a.startswith("jobs create") for a in ws.sans_relance)
+
+
+def test_job_l07_delai_de_create_relit_avant_de_recreer(ws, monkeypatch):
+    """Délai sur `jobs create` alors que le job a été créé : il est retrouvé par son nom, pas recréé."""
+    _remplacer(ws, monkeypatch, "jobs create", Resultat(3, [], "délai"))
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 0
+    assert sum(a.startswith("jobs create") and "l07-x" in a for a in ws.appels) == 1
+    assert any(a.startswith(f"permissions update jobs {ws.jobs['l07-x'][0]}") for a in ws.appels)
+
+
+def test_job_l07_delai_de_create_sans_job_echoue(ws, monkeypatch):
+    orig = ws.cmd
+
+    def cmd(profil, args, delai=180, relance=True):
+        if args[:2] == ["jobs", "create"]:
+            ws.appels.append(" ".join(args))
+            return Resultat(3, [], "délai")
+        return orig(profil, args, delai, relance)
+    monkeypatch.setattr(preparer, "executer_cmd", cmd)
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 3
+    assert sum(a.startswith("jobs create") for a in ws.appels) == 1  # jamais deux créations
+
+
+def test_job_l07_en_double_echoue(ws, monkeypatch, capsys):
+    _remplacer(ws, monkeypatch, "jobs list --name l07-x", Resultat(0, [['[{"job_id": 1}, {"job_id": 2}]']], ""))
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 7
+    assert "jobs l07 en double" in capsys.readouterr().err
+    assert not [a for a in ws.appels if a.startswith(("jobs update", "jobs create"))]
+
+
+@pytest.mark.parametrize("prefixe,sortie", [
+    ("jobs list --name l07-x", "pas du json"),
+    ("jobs list --name l07-x", '[{"id": 1}]'),
+    ("jobs list --name l07-x", '{"job_id": 1}'),
+    ("workspace get-status", "{}"),
+    ("workspace get-status", "[]"),
+    ("jobs create", "pas du json"),
+    ("jobs create", "{}"),
+])
+def test_preparer_sortie_inattendue_code_7(ws, monkeypatch, capsys, prefixe, sortie):
+    _remplacer(ws, monkeypatch, prefixe, Resultat(0, [[sortie]], ""))
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 7
+    assert "réponse inattendue" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("prefixe,sortie", [
+    ("workspace list /Users/x@x.fr", "pas du json"),
+    ("workspace list /Shared", '["a"]'),
+    ("repos get", "[]"),
+    ("repos get", '{"path": "/Users/x@x.fr/d", "url": "https://exemple.invalide/depot"}'),
+    ("jobs list --name l06-x", '[{"id": 1}]'),
+])
+def test_reinitialiser_sortie_inattendue_code_7(ws, monkeypatch, prefixe, sortie):
+    cfg = _cfg(["x@x.fr"])
+    preparer.preparer(cfg, "s")
+    ws.repos = [{"id": 7, "url": DEPOT, "path": "/Users/x@x.fr/depot"}]
+    _remplacer(ws, monkeypatch, prefixe, Resultat(0, [[sortie]], ""))
+    assert preparer.reinitialiser(cfg, "x@x.fr") == 7
+
+
+def test_reinitialiser_propage_l_echec_de_workspace_list(ws, monkeypatch):
+    cfg = _cfg(["x@x.fr"])
+    preparer.preparer(cfg, "s")
+    _remplacer(ws, monkeypatch, "workspace list /Shared", Resultat(4, [], "PERMISSION_DENIED"))
+    assert preparer.reinitialiser(cfg, "x@x.fr") == 4
+
+
+def test_reinitialiser_dossier_personnel_absent(ws, monkeypatch):
+    """Apprenant jamais connecté : pas de /Users/<email>, rien à supprimer (pas une erreur)."""
+    cfg = _cfg(["x@x.fr"])
+    preparer.preparer(cfg, "s")
+    _remplacer(ws, monkeypatch, "workspace list /Users/x@x.fr",
+               Resultat(1, [], '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Path doesn\'t exist"}'))
+    assert preparer.reinitialiser(cfg, "x@x.fr") == 0
+
+
+@pytest.mark.parametrize("chemin", ["/Shared/l08-x", "/Workspace/Shared/l08-x"])
+def test_reinitialiser_supprime_depot_l08_sous_les_deux_formes(ws, chemin):
+    cfg = _cfg(["x@x.fr"])
+    preparer.preparer(cfg, "s")
+    ws.repos = [{"id": 5, "url": DEPOT, "path": chemin}]
+    assert preparer.reinitialiser(cfg, "x@x.fr") == 0
+    assert [a for a in ws.appels if a.startswith("repos delete")] == ["repos delete 5"]
+
+
+@pytest.mark.parametrize("email", ["123@x.fr", "1e5@x.fr", "12l@x.fr", "7bd@x.fr"])
+def test_slug_litteral_numerique_refuse(email):
+    with pytest.raises(preparer.ErreurFormat):
+        preparer.verifier_slugs([email])
+
+
+def test_slug_uuid_accepte():
+    preparer.verifier_slugs([WU, "1a2b@x.fr"])  # UUID de service principal : identifiant valide non quoté
+
+
+def test_instructions_aux_guillemets_equilibres():
+    fichiers = sorted(preparer.RACINE.glob("*.sql"))
+    assert fichiers
+    for f in fichiers:
+        for s in preparer._instructions(f.name, slug="x", principal="x@x.fr", lignes="10"):
+            assert s.count("'") % 2 == 0 and s.count("`") % 2 == 0, (f.name, s)
+
+
+def test_controles_l07_quotent_le_schema():
+    texte = (preparer.RACINE.parent / "labs" / "L07-incident" / "controles" / "01.py").read_text()
+    assert "formation.{s}." not in texte and "formation.`{s}`." in texte

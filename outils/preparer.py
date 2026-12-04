@@ -17,6 +17,7 @@ OUTIL = "prep"
 RACINE = Path(__file__).resolve().parent.parent / "preparation"
 # Hors de /Shared (où `users` a CAN_MANAGE en propre) : dossier du formateur, `users` en CAN_READ.
 DOSSIER_FORMATION = "/Workspace/formation"
+DOSSIER_CONTROLES = f"{DOSSIER_FORMATION}/controles"  # contrôles notebook publiés ; la lane les joue d'ici
 ACL_DOSSIER = {"access_control_list": [{"group_name": "users", "permission_level": "CAN_READ"},
                                        {"group_name": "admins", "permission_level": "CAN_MANAGE"}]}
 LIGNES_L11 = 20_000_000
@@ -25,6 +26,9 @@ OBJETS_APPRENANT = (("job", "l06"), ("job", "l07"), ("job", "l09"), ("depot_git"
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 SLUGS_RESERVES = {"commun", "default", "information_schema"}
 _PRINCIPAL = re.compile(r"[\w.@+-]+")
+# Slug que SQL lirait comme un nombre (`123`, `1e5`, `12l`, `7bd`…) : identifiant cassé s'il n'est pas quoté.
+# Un slug qui commence seulement par un chiffre (UUID de service principal) reste un identifiant valide.
+_LITTERAL = re.compile(r"\d+(e\d+)?(l|s|y|d|f|bd)?")
 
 
 class Echec(Exception):
@@ -46,6 +50,8 @@ def verifier_slugs(identites_: list[str]) -> None:
             raise ErreurFormat(f"identité invalide: {i}")
         if not slug(i) or slug(i) in SLUGS_RESERVES or slug(i).startswith("lane_"):
             raise ErreurFormat(f"slug réservé ou vide pour {i}")
+        if _LITTERAL.fullmatch(slug(i)):
+            raise ErreurFormat(f"slug numérique pour {i} : identifiant SQL invalide")
         if (autre := vus.setdefault(slug(i), i)) != i:
             raise ErreurFormat(f"collision de slug '{slug(i)}': {autre} et {i}")
 
@@ -64,12 +70,34 @@ def _cmd(cfg: Config, *args: str) -> Resultat:
     return _ok(executer_cmd(cfg.profil_formateur, list(args)))
 
 
-def _json(cfg: Config, *args: str):
-    sortie = _cmd(cfg, *args).lignes[0][0]
-    return json.loads(sortie) if sortie else []
+def _inattendu(quoi: str, detail: str) -> Echec:
+    journal(OUTIL, f"réponse inattendue de {quoi}: {detail}")
+    return Echec(7)
+
+
+def _lire(sortie: str, quoi: str, attendu: type = list):
+    """JSON de `quoi` : liste d'objets (vide si sortie vide) ou objet ; sinon Echec(7)."""
+    try:
+        r = json.loads(sortie) if sortie else attendu()
+    except ValueError:
+        raise _inattendu(quoi, "sortie non JSON") from None
+    if not isinstance(r, attendu) or (attendu is list and not all(isinstance(o, dict) for o in r)):
+        raise _inattendu(quoi, f"{'liste d objets' if attendu is list else 'objet'} attendu")
+    return r
+
+
+def _champ(obj: dict, cle: str, quoi: str):
+    if cle not in obj:
+        raise _inattendu(quoi, f"clé '{cle}' absente")
+    return obj[cle]
+
+
+def _json(cfg: Config, *args: str, attendu: type = list):
+    return _lire(_cmd(cfg, *args).lignes[0][0], " ".join(args[:2]), attendu)
 
 
 def _instructions(fichier: str, **valeurs: str) -> list[str]:
+    # shortcut: découpe naïve sur « ; », pas de « ; » dans les littéraux ; passer à un vrai découpeur si une vue en contient
     texte = "\n".join(ligne for ligne in (RACINE / fichier).read_text(encoding="utf-8").splitlines()
                       if not ligne.startswith("--"))
     for k, v in valeurs.items():
@@ -131,7 +159,8 @@ def _notebooks(cfg: Config) -> None:
     de la racine du workspace (CAN_MANAGE pour `users` sur certains workspaces) ne se retire pas d'ici.
     """
     _cmd(cfg, "workspace", "mkdirs", DOSSIER_FORMATION)
-    id_ = _json(cfg, "workspace", "get-status", DOSSIER_FORMATION, "-o", "json")["object_id"]
+    id_ = _champ(_json(cfg, "workspace", "get-status", DOSSIER_FORMATION, "-o", "json", attendu=dict),
+                 "object_id", "workspace get-status")
     _cmd(cfg, "permissions", "set", "directories", str(id_), "--json", json.dumps(ACL_DOSSIER))
     for nb in sorted((RACINE / "notebooks").glob("*.py")):
         _importer(cfg, f"{DOSSIER_FORMATION}/notebooks", nb)
@@ -139,7 +168,7 @@ def _notebooks(cfg: Config) -> None:
         lab = charger_lab(d)
         for c in lab.controles:
             if c.sorte == "notebook":
-                _importer(cfg, f"{DOSSIER_FORMATION}/controles/{lab.id}", c.chemin)
+                _importer(cfg, f"{DOSSIER_CONTROLES}/{lab.id}", c.chemin)
 
 
 def _principal(principal: str) -> dict:
@@ -152,8 +181,12 @@ def _acl(principal: str, niveau: str) -> dict:
 
 
 def _job_id(cfg: Config, nom: str) -> int | None:
+    """Id du job `nom`, None s'il n'existe pas ; Echec(7) s'il y en a plusieurs (lequel garder ?)."""
     jobs = _json(cfg, "jobs", "list", "--name", nom, "-o", "json")
-    return jobs[0]["job_id"] if jobs else None
+    if len(jobs) > 1:
+        journal(OUTIL, f"jobs l07 en double : {len(jobs)} jobs {nom} (reinitialiser les supprime tous)")
+        raise Echec(7)
+    return _champ(jobs[0], "job_id", "jobs list") if jobs else None
 
 
 def _job_l07(cfg: Config, email: str) -> None:
@@ -169,8 +202,17 @@ def _job_l07(cfg: Config, email: str) -> None:
         _cmd(cfg, "jobs", "update", "--json", json.dumps({"job_id": id_, "new_settings": run_as}))
     else:
         reglages = json.loads((RACINE / "jobs" / "l07.json").read_text(encoding="utf-8").replace("{slug}", slug(email)))
-        id_ = json.loads(_cmd(cfg, "jobs", "create", "--json", json.dumps({**reglages, **run_as})).lignes[0][0])["job_id"]
-        journal(OUTIL, f"job {nom} créé")
+        # Sans relance : un délai sur create peut avoir créé le job, une seconde création le doublerait.
+        r = executer_cmd(cfg.profil_formateur, ["jobs", "create", "--json", json.dumps({**reglages, **run_as})],
+                         relance=False)
+        if r.code == 3:
+            if (id_ := _job_id(cfg, nom)) is None:
+                journal(OUTIL, f"délai sur la création du job {nom}, job absent : relancer preparer")
+                raise Echec(3)
+            journal(OUTIL, f"délai sur la création du job {nom}, job retrouvé")
+        else:
+            id_ = _champ(_lire(_ok(r).lignes[0][0], "jobs create", dict), "job_id", "jobs create")
+            journal(OUTIL, f"job {nom} créé")
     # Droits rejoués à chaque passage (sans effet s'ils sont déjà posés) : reprend un passage interrompu.
     _cmd(cfg, "permissions", "update", "jobs", str(id_), "--json", json.dumps(_acl(email, "CAN_MANAGE_RUN")))
 
@@ -218,23 +260,36 @@ def preparer(cfg: Config, session: str) -> int:
 
 
 def _dossiers_git(cfg: Config, dossier: str) -> list[dict]:
-    """Dossiers Git directs de `dossier` ; `repos list` rend [] sur certains workspaces, d'où `workspace list`."""
+    """Dossiers Git directs de `dossier` ; `repos list` rend [] sur certains workspaces, d'où `workspace list`.
+
+    Dossier absent (apprenant jamais connecté) : []. Tout autre échec remonte son code.
+    """
     r = executer_cmd(cfg.profil_formateur, ["workspace", "list", dossier, "-o", "json"])
-    objets = json.loads(r.lignes[0][0] or "[]") if r.code == 0 and r.lignes else []
-    return [o for o in objets if (o.get("directory_info") or {}).get("is_git_folder")]
+    if r.code and "RESOURCE_DOES_NOT_EXIST" in r.message:
+        journal("net", f"{dossier} absent : aucun dossier Git")
+        return []
+    objets = _lire(_ok(r).lignes[0][0], "workspace list")
+    return [o for o in objets if isinstance(o.get("directory_info"), dict) and o["directory_info"].get("is_git_folder")]
+
+
+def _sans_workspace(chemin) -> str:
+    """`/Workspace/Shared/x` et `/Shared/x` désignent le même objet : forme courte."""
+    return str(chemin).removeprefix("/Workspace")
 
 
 def _supprimer_depots(cfg: Config, email: str, s: str) -> None:
     """Supprime le dossier Git de l'apprenant (même URL que depot_public) et le négatif de L08 sous /Shared."""
     url = cfg.depot_public.rstrip("/").removesuffix(".git")
     for o in _dossiers_git(cfg, f"/Users/{email}"):
-        r = _json(cfg, "repos", "get", str(o["object_id"]), "-o", "json")
-        if r.get("path", "").startswith(f"/Users/{email}/") and r.get("url", "").rstrip("/").removesuffix(".git") == url:
-            _cmd(cfg, "repos", "delete", str(r["id"]))
+        r = _json(cfg, "repos", "get", str(_champ(o, "object_id", "workspace list")), "-o", "json", attendu=dict)
+        if (_sans_workspace(r.get("path", "")).startswith(f"/Users/{email}/")
+                and str(r.get("url", "")).rstrip("/").removesuffix(".git") == url):
+            _cmd(cfg, "repos", "delete", str(_champ(r, "id", "repos get")))
             journal("net", f"dossier Git {r.get('path')} supprimé")
     for o in _dossiers_git(cfg, "/Shared"):
-        if o.get("path") == f"/Shared/l08-{s}":
-            _cmd(cfg, "repos", "delete", str(o["object_id"]))
+        # Le négatif de L08 crée /Workspace/Shared/l08-<slug> ; le listing peut rendre l'une ou l'autre forme.
+        if _sans_workspace(o.get("path", "")) == f"/Shared/l08-{s}":
+            _cmd(cfg, "repos", "delete", str(_champ(o, "object_id", "workspace list")))
             journal("net", f"dossier Git {o['path']} supprimé")
 
 
@@ -245,7 +300,7 @@ def supprimer_objets(cfg: Config, email: str) -> None:
         if genre == "job":
             nom = f"{prefixe}-{s}"
             for j in _json(cfg, "jobs", "list", "--name", nom, "-o", "json"):
-                _cmd(cfg, "jobs", "delete", str(j["job_id"]))
+                _cmd(cfg, "jobs", "delete", str(_champ(j, "job_id", "jobs list")))
                 journal("net", f"job {nom} supprimé")
         elif genre == "depot_git":
             _supprimer_depots(cfg, email, s)

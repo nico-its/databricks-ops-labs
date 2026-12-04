@@ -12,20 +12,25 @@ OUTIL = "net"
 
 
 def nettoyer(cfg, session: str) -> int:
-    """0 ok, sinon le code de l'appel en échec."""
+    """0 ok, sinon le code du premier échec ; une identité en échec n'arrête pas les suivantes."""
     try:
         ids = identites(cfg)
         verifier_slugs(ids)
-        journal(OUTIL, f"session {session}: nettoyage de {len(ids)} identités")
-        for email in ids:
-            supprimer_objets(cfg, email)
-        return 0
     except ErreurFormat as e:
         journal(OUTIL, str(e))
         return e.code
-    except Echec as e:
-        journal(OUTIL, f"échec (code {e.code})")
-        return e.code
+    journal(OUTIL, f"session {session}: nettoyage de {len(ids)} identités")
+    codes, restantes = [], []
+    for email in ids:
+        try:
+            supprimer_objets(cfg, email)
+        except Echec as e:
+            journal(OUTIL, f"{email}: échec (code {e.code})")
+            codes.append(e.code)
+            restantes.append(email)
+    if restantes:
+        journal(OUTIL, f"identités restantes: {', '.join(restantes)}")
+    return codes[0] if codes else 0
 
 
 def main(argv: list[str] | None = None) -> int:

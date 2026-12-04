@@ -40,4 +40,8 @@ def charger_config(chemin: Path) -> Config:
     a = brut["apprenants"]
     if not isinstance(a, list) or not all(isinstance(x, str) for x in a):
         raise ErreurFormat("config: 'apprenants' doit être une liste de chaînes")
+    for f in fields(Config):
+        v = brut[f.name]
+        if f.name != "apprenants" and not (isinstance(v, str) and v.strip()):
+            raise ErreurFormat(f"config: '{f.name}' doit être une chaîne non vide")
     return Config(**{f.name: brut[f.name] for f in fields(Config)})

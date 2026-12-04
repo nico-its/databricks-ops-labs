@@ -16,6 +16,7 @@ class FauxWorkspace:
         self.repos: list[dict] = []
         self.lignes_sql: dict[str, list] = {}  # fragment de SQL -> lignes renvoyées
         self.jobs_liste: list[dict] = []   # sortie de `jobs list` sans --name
+        self.sans_relance: list[str] = []  # commandes passées avec relance=False
         self._n = 100
 
     def brancher(self, monkeypatch, module):
@@ -47,8 +48,10 @@ class FauxWorkspace:
             return "schema:" + re.search(r"schema_name = '(\w+)'", sql).group(1)
         return "table:{}.{}".format(*re.search(r"table_schema = '(\w+)' AND table_name = '(\w+)'", sql).groups())
 
-    def cmd(self, profil, args, delai=180):
+    def cmd(self, profil, args, delai=180, relance=True):
         self.appels.append(" ".join(args))
+        if not relance:
+            self.sans_relance.append(" ".join(args))
         a = " ".join(args[:2])
         if a == "workspace get-status":
             return Resultat(0, [[json.dumps({"object_id": 4242, "path": args[2]})]], "")
@@ -70,7 +73,8 @@ class FauxWorkspace:
             return Resultat(0, [["[]"]], "")
         if a == "workspace list":
             objets = [{"object_id": r["id"], "path": r["path"], "directory_info": {"is_git_folder": True}}
-                      for r in self.repos if r["path"].rsplit("/", 1)[0] == args[2]]
+                      for r in self.repos  # le workspace accepte /Shared comme /Workspace/Shared
+                      if r["path"].removeprefix("/Workspace").rsplit("/", 1)[0] == args[2].removeprefix("/Workspace")]
             return Resultat(0, [[json.dumps(objets)]], "")
         if a == "repos get":
             return Resultat(0, [[json.dumps(next(r for r in self.repos if str(r["id"]) == args[2]))]], "")

@@ -53,3 +53,12 @@ def test_config_introuvable(tmp_path):
 
 def test_config_exemple_se_charge():
     assert charger_config(RACINE / "config.exemple.toml").apprenants == ["prenom.nom@exemple.fr"]
+
+
+@pytest.mark.parametrize("cle", [k for k in COMPLETE if k != "apprenants"])
+@pytest.mark.parametrize("val", ["", "  ", 1, ["a"]])
+def test_config_champ_chaine_non_vide(tmp_path, cle, val):
+    p = tmp_path / "c.toml"
+    p.write_text(_toml({**COMPLETE, cle: val}))
+    with pytest.raises(ErreurFormat, match=cle):
+        charger_config(p)
