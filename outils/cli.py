@@ -76,7 +76,7 @@ def _lancer(args: list[str], delai: float, commande: tuple[str, ...] = ("databri
     les tubes ouverts.
     """
     p = subprocess.Popen([*commande, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         text=True, env=env if env is not None else env_sans_auth(), start_new_session=True)
+                         text=True, errors="replace", env=env if env is not None else env_sans_auth(), start_new_session=True)
     sorties: dict[str, str] = {}
     lecteurs = [threading.Thread(target=lambda n=n, f=f: sorties.__setitem__(n, f.read()), daemon=True)
                 for n, f in (("out", p.stdout), ("err", p.stderr))]
@@ -94,6 +94,21 @@ def _lancer(args: list[str], delai: float, commande: tuple[str, ...] = ("databri
         for t in lecteurs:
             t.join(0.05)
     return subprocess.CompletedProcess(p.args, p.returncode, sorties["out"], sorties["err"])
+
+
+def executer_script(args: list[str], env: dict[str, str], delai: float) -> Resultat:
+    """Lance `bash args` avec `env` ; code 3 au-delà de `delai` s (groupe tué), 1 si non nul.
+
+    `lignes == [[première ligne de stdout]]`. En échec, le message est masqué puis tronqué à 300
+    caractères : tronquer d'abord laisserait lisible le début d'un secret coupé à la limite.
+    """
+    try:
+        p = _lancer(args, delai, commande=("bash",), env=env)
+    except _Delai:
+        return Resultat(3, [], f"délai de {delai} s dépassé")
+    if p.returncode:
+        return Resultat(1, [], sans_secret((p.stdout + p.stderr).strip())[:300])
+    return Resultat(0, [[p.stdout.splitlines()[0] if p.stdout.strip() else ""]], "")
 
 
 def _verifier_version() -> Resultat | None:
@@ -137,24 +152,25 @@ def _inattendu(e: _Inattendu) -> Resultat:
     return _fin(7, f"réponse CLI inattendue : {e}")
 
 
-def executer_cmd(profil: str, args: list[str], delai: int = 180) -> Resultat:
+def executer_cmd(profil: str, args: list[str], delai: int = 180, relance: bool = True) -> Resultat:
     """Lance `databricks <args> -p <profil>` ; `lignes == [[sortie]]`. Une relance sur délai.
 
-    N'y passer que des commandes relançables : un délai déclenche une seconde exécution.
+    Une commande qui crée passe `relance=False` : un délai rend alors le code 3 sans second essai.
     """
     if (echec := _verifier_version()):
         return echec
-    for essai in (1, 2):
+    essais = (1, 2) if relance else (1,)
+    for essai in essais:
         try:
             p = _lancer([*args, "-p", profil], delai)
         except _Delai:
-            journal(OUTIL, f"délai dépassé (essai {essai}/2)")
+            journal(OUTIL, f"délai dépassé (essai {essai}/{len(essais)})")
             continue
         if p.returncode != 0:
             texte = (p.stdout + p.stderr).strip()
             return _fin(_classer_texte(texte), texte)
         return Resultat(0, [[p.stdout.strip()]], "")
-    return _fin(3, f"délai de {delai} s dépassé deux fois")
+    return _fin(3, f"délai de {delai} s dépassé ({len(essais)} essai(s))")
 
 
 def _statut(r: dict) -> dict:
@@ -169,11 +185,16 @@ def _statement(profil: str, warehouse_id: str, sql: str, delai: float) -> Result
     corps = json.dumps({"warehouse_id": warehouse_id, "statement": sql, "wait_timeout": "50s"})
     r = _json(["api", "post", "/api/2.0/sql/statements", "--json", corps], profil, delai)
     id_ = _cle(r, "statement_id")
-    while _statut(r).get("state") in ("PENDING", "RUNNING"):
-        if time.time() >= fin:
-            raise _Delai
-        time.sleep(2)
-        r = _json(["api", "get", f"/api/2.0/sql/statements/{id_}"], profil, max(fin - time.time(), 1))
+    try:
+        while _statut(r).get("state") in ("PENDING", "RUNNING"):
+            if time.time() >= fin:
+                raise _Delai
+            time.sleep(2)
+            r = _json(["api", "get", f"/api/2.0/sql/statements/{id_}"], profil, max(fin - time.time(), 1))
+    except _Delai:
+        # Sans annulation, la relance laisserait tourner deux fois la même requête sur l'entrepôt.
+        _annuler(profil, f"statement {id_}", ["api", "post", f"/api/2.0/sql/statements/{id_}/cancel"])
+        raise
     statut = _statut(r)
     if statut.get("state") == "SUCCEEDED":
         res = r.get("result", {})
@@ -206,15 +227,15 @@ def executer_sql(profil: str, warehouse_id: str, sql: str, delai: int = 180) -> 
     return _fin(3, f"délai de {delai} s dépassé deux fois")
 
 
-def _annuler(profil: str, run_id) -> None:
-    """Annule le run (au mieux, sans relance) pour ne pas laisser tourner du serverless."""
-    journal(OUTIL, f"annulation du run {run_id}")
+def _annuler(profil: str, quoi: str, args: list[str]) -> None:
+    """Annule `quoi` par `databricks args` (au mieux, sans relance) pour ne pas laisser tourner de calcul."""
+    journal(OUTIL, f"annulation du {quoi}")
     try:
-        p = _lancer(["jobs", "cancel-run", str(run_id), "-p", profil], 60)
+        p = _lancer([*args, "-p", profil], 60)
         if p.returncode != 0:
-            journal(OUTIL, f"annulation du run {run_id} échouée: {(p.stdout + p.stderr).strip()}")
+            journal(OUTIL, f"annulation du {quoi} échouée: {sans_secret((p.stdout + p.stderr).strip())}")
     except (_Delai, OSError) as e:
-        journal(OUTIL, f"annulation du run {run_id} échouée: {type(e).__name__}")
+        journal(OUTIL, f"annulation du {quoi} échouée: {type(e).__name__}")
 
 
 def executer_notebook(profil: str, chemin_workspace: str, parametres: dict[str, str],
@@ -240,7 +261,7 @@ def executer_notebook(profil: str, chemin_workspace: str, parametres: dict[str, 
             if etat.get("life_cycle_state") in {"TERMINATED"} | ETATS_ECHEC:
                 break
             if time.time() >= fin:
-                _annuler(profil, run_id)
+                _annuler(profil, f"run {run_id}", ["jobs", "cancel-run", str(run_id)])
                 return _fin(3, f"run {run_id} non terminé après {delai} s")
             time.sleep(SONDAGE_NOTEBOOK)
         resultat = etat.get("result_state") or etat["life_cycle_state"]
@@ -256,7 +277,7 @@ def executer_notebook(profil: str, chemin_workspace: str, parametres: dict[str, 
         return Resultat(0, [[res.get("result", "")]], "")
     except _Delai:
         if run_id is not None:
-            _annuler(profil, run_id)
+            _annuler(profil, f"run {run_id}", ["jobs", "cancel-run", str(run_id)])
         return _fin(3, "délai dépassé pendant l'appel CLI")
     except _Inattendu as e:
         return _inattendu(e)

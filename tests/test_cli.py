@@ -1,6 +1,7 @@
 import json
 import os
 import stat
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -232,3 +233,39 @@ def test_delai_dur_en_temps_mur_groupe_tue(cli_bloquee, appel):
     assert time.time() - debut < 2 * 1 + 5  # deux essais de 1 s, plus la marge
     with pytest.raises(ProcessLookupError):
         os.kill(int(cli_bloquee.read_text()), 0)  # petit-enfant tué avec le groupe
+
+
+def test_sql_delai_annule_le_statement(monkeypatch):
+    """Au délai, le statement est annulé (au mieux) avant la relance : rien ne reste à tourner sur l'entrepôt."""
+    monkeypatch.setattr(cli, "_version_ok", True)
+    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
+    monkeypatch.setattr(cli, "_json", lambda args, profil, delai: {"statement_id": "s1",
+                                                                    "status": {"state": "PENDING"}})
+    vus = []
+
+    def lancer(args, delai, **kw):
+        vus.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+    monkeypatch.setattr(cli, "_lancer", lancer)
+    assert cli.executer_sql("p", "wh", "select 1", delai=0).code == 3
+    assert vus == [["api", "post", "/api/2.0/sql/statements/s1/cancel", "-p", "p"]] * 2
+
+
+def test_cmd_sans_relance_sur_delai(scenario, tmp_path):
+    """`relance=False` (commande qui crée) : un seul essai, code 3."""
+    scenario([{"args_contient": "jobs", "dort": 3}, {"args_contient": "jobs", "stdout": "ok\n"}])
+    assert cli.executer_cmd("p", ["jobs", "create"], delai=0.3, relance=False).code == 3
+    assert sum("jobs" in a for a in (tmp_path / "appels.log").read_text().splitlines()) == 1
+
+
+def test_lancer_sortie_non_utf8():
+    p = cli._lancer(["\\377ok\\n"], 5, commande=("printf",), env=dict(os.environ))
+    assert p.returncode == 0 and p.stdout == "�ok\n"
+
+
+def test_executer_script_masque_avant_de_tronquer(tmp_path):
+    jeton = "da" + "pi" + "0123456789abcdef" * 2
+    s = tmp_path / "s.sh"
+    s.write_text(f"printf '%s %s' {'x' * 279} {jeton}\nexit 1\n")
+    r = cli.executer_script([str(s)], dict(os.environ), 5)
+    assert r.code == 1 and jeton[:12] not in r.message
