@@ -15,7 +15,7 @@ formateur (admin) --preparer--> schéma, droits, données, vues, notebooks
                                        -> négatif (sous WU) -> contrôle = KO (motif attendu)
 ```
 
-- **Identité non admin.** La lane joue tout sous un service principal du seul groupe `users`. Une garde refuse de démarrer si ce profil est admin, ou s'il lit `system.access.audit` en direct (faux vert possible). Les labs de trace lisent donc une vue prévue à cet effet.
+- **Identité non admin.** La lane joue tout sous un service principal du seul groupe `users`. Une garde refuse de démarrer si ce profil n'est pas `email_wu` ou si `email_wu` est aussi un apprenant (la lane remet ses objets à neuf), si ce profil est admin, ou s'il lit `system.access.audit` en direct (faux vert possible). Les labs de trace lisent donc une vue prévue à cet effet.
 - **Négatifs.** Chaque lab porte au moins une mauvaise solution plausible. Si le contrôle reste `OK`, il ne contrôle rien.
 - **Attente bornée.** Les tables système arrivent en retard (`attente_ok_s`) : la lane réessaie toutes les 30 s au lieu de dormir un temps fixe.
 - **Remise à neuf.** Chaque lab repart d'un état connu : un lab ne dépend pas du précédent.

@@ -8,20 +8,21 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from cli import Resultat, _Delai, _lancer, env_sans_auth, executer_cmd, executer_notebook, executer_sql
+from cli import Resultat, env_sans_auth, executer_cmd, executer_notebook, executer_script, executer_sql
 from config import Config, ErreurFormat, charger_config
 from identite import slug
 from journal import journal
 from lab import Lab, charger_lab, rendre
-from preparer import DOSSIER_FORMATION, reinitialiser
+from preparer import DOSSIER_CONTROLES, DOSSIER_FORMATION, reinitialiser
 from sans_secret import sans_secret
 
 OUTIL = "lane"
 RACINE = Path(__file__).resolve().parent.parent
 RAPPORTS = RACINE / "rapports"
-DOSSIER_CONTROLES = f"{DOSSIER_FORMATION}/controles"  # même chemin que celui publié par preparer
 DELAI_SH = 600  # secondes, temps mur ; au-delà le groupe du script est tué (comme la CLI)
 DOSSIER_LANE = f"{DOSSIER_FORMATION}/lane"  # corrigés et négatifs notebook, supprimé en fin de lane
+ATTENTE_MOTIF_S = 900  # attente par défaut d'un KO à motif (historique système en retard)
+SONDAGE_S = 30  # secondes entre deux rejeux d'un contrôle en attente
 
 
 @dataclass
@@ -55,13 +56,7 @@ def _jouer(lab: Lab, cfg: Config, chemin: Path, dossier: str = DOSSIER_CONTROLES
         return executer_notebook(cfg.profil_wu, dest, {"schema": v["schema"], "slug": v["slug"]})
     env = {**env_sans_auth(), "DATABRICKS_CONFIG_PROFILE": cfg.profil_wu, "SCHEMA": v["schema"],
            "SLUG": v["slug"], "DEPOT_PUBLIC": cfg.depot_public}
-    try:
-        p = _lancer([str(chemin)], DELAI_SH, commande=("bash",), env=env)
-    except _Delai:
-        return Resultat(3, [], f"délai de {DELAI_SH} s dépassé")
-    if p.returncode:
-        return Resultat(1, [], sans_secret((p.stdout + p.stderr).strip()[:300]))
-    return Resultat(0, [[p.stdout.splitlines()[0] if p.stdout.strip() else ""]], "")
+    return executer_script([str(chemin)], env, DELAI_SH)
 
 
 def _appliquer(lab, cfg, chemin: Path) -> None:
@@ -85,13 +80,23 @@ def _controle(lab, cfg, numero: int) -> tuple[str, str]:
 
 
 def _garde(cfg: Config) -> None:
+    """Refuse (code 4) un profil WU qui n'est pas `email_wu`, qui est un apprenant, admin, ou qui lit system.*.
+
+    Les remises à neuf de la lane suppriment les objets de `email_wu` : elles n'ont lieu qu'après cette garde.
+    """
+    if cfg.email_wu in cfg.apprenants:
+        raise _Arret(4, "email_wu figure parmi les apprenants : la lane effacerait ses objets")
     r = executer_cmd(cfg.profil_wu, ["current-user", "me", "-o", "json"])
     if r.code:
         raise _Arret(r.code, "identité du profil WU illisible")
     try:
-        groupes = json.loads(r.lignes[0][0]).get("groups", [])
+        moi = json.loads(r.lignes[0][0])
+        groupes = moi.get("groups", [])
+        noms = {moi.get("userName"), moi.get("applicationId")}  # SP : userName vaut l'application id
     except (ValueError, IndexError, AttributeError) as e:
         raise _Arret(7, "réponse current-user inattendue") from e
+    if cfg.email_wu not in noms:
+        raise _Arret(4, "le profil WU n'est pas email_wu : remise à neuf refusée")
     if any(isinstance(g, dict) and g.get("display") == "admins" for g in groupes):
         raise _Arret(4, "profil WU admin : faux vert possible")
     code = executer_sql(cfg.profil_wu, cfg.warehouse_id, "SELECT 1 FROM system.access.audit LIMIT 1").code
@@ -115,11 +120,11 @@ def prouver_lab(lab: Lab, cfg: Config) -> Verdict:
         nonlocal code
         verdict, detail = _controle(lab, cfg, numero)
         # Attente seulement pour un OK espéré ou un KO à motif, et seulement sur KO (une ERREUR échoue vite).
-        delai = (lab.attente_ok_s if attendu == "OK" else (lab.attente_ok_s or 900) if motif else 0)
+        delai = (lab.attente_ok_s if attendu == "OK" else (lab.attente_ok_s or ATTENTE_MOTIF_S) if motif else 0)
         limite = time.monotonic() + delai
         autre = lambda: verdict == "KO" and (attendu == "OK" or bool(motif) and motif not in detail)  # noqa: E731
         while autre() and time.monotonic() < limite:  # historique système en retard
-            time.sleep(min(30, max(0, limite - time.monotonic())))
+            time.sleep(min(SONDAGE_S, max(0, limite - time.monotonic())))
             verdict, detail = _controle(lab, cfg, numero)
         ok = verdict == attendu and (motif is None or motif in detail)
         if verdict == attendu and not ok:
@@ -137,9 +142,11 @@ def prouver_lab(lab: Lab, cfg: Config) -> Verdict:
         journal(OUTIL, f"{lab.id} arrêt: {message}")
 
     numeros = sorted(c.numero for c in lab.controles)
+    garde_ok = False
     try:
         try:
             _garde(cfg)
+            garde_ok = True
             _remise_a_neuf(cfg)
             for n in numeros:
                 attendre("vierge", n, "KO")
@@ -160,9 +167,13 @@ def prouver_lab(lab: Lab, cfg: Config) -> Verdict:
         except (_Arret, ErreurFormat) as e:
             arret(str(e), e.code)
     finally:
-        executer_cmd(cfg.profil_formateur, ["workspace", "delete", DOSSIER_LANE + "/" + lab.id, "--recursive"])
-        if (rc := reinitialiser(cfg, cfg.email_wu)):
-            arret(f"remise à neuf finale en échec (code {rc})", rc)
+        if garde_ok:  # sinon le profil n'est pas sûr : aucune remise à neuf
+            try:  # ne lève jamais : une exception ici masquerait le code de la lane
+                executer_cmd(cfg.profil_formateur, ["workspace", "delete", DOSSIER_LANE + "/" + lab.id, "--recursive"])
+                if (rc := reinitialiser(cfg, cfg.email_wu)):
+                    arret(f"remise à neuf finale en échec (code {rc})", rc)
+            except Exception as e:  # noqa: BLE001
+                arret(f"remise à neuf finale en erreur ({type(e).__name__}: {e})", 7)
     return Verdict(lab.id, code == 0, etapes, round(time.monotonic() - debut, 1), code)
 
 
@@ -196,7 +207,13 @@ def main(argv: list[str] | None = None) -> int:
         return e.code
     codes = []
     for lab in labs:
-        v = prouver_lab(lab, cfg)
+        debut = time.monotonic()
+        try:
+            v = prouver_lab(lab, cfg)
+        except Exception as e:  # noqa: BLE001 - un lab qui plante n'arrête pas --tous
+            journal(OUTIL, f"{lab.id} plantage: {type(e).__name__}: {e}")
+            v = Verdict(lab.id, False, [{"etape": "arrêt", "ok": False, "detail": f"plantage {type(e).__name__}: {e}"}],
+                        round(time.monotonic() - debut, 1), 7)
         _publier(v)
         codes.append(v.code)
     return next((c for c in codes if c), 0)

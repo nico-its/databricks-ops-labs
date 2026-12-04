@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "outils"))
+import cli  # noqa: E402
 import lane  # noqa: E402
 from cli import Resultat  # noqa: E402
 from config import Config  # noqa: E402
@@ -28,6 +29,7 @@ class FauxLane:
         self.appels: list[str] = []
         self.reinits = 0
         self.groupes = [{"display": "users"}]
+        self.moi = WU                 # userName rendu par current-user me
         self.system_ok = False
         self.plante_vierge = False
         self.negatif_inerte = False   # le négatif rend le contrôle vert au lieu de le casser
@@ -52,7 +54,7 @@ class FauxLane:
         self.appels.append("cmd: " + " ".join(args))
         self.profils.append((profil, " ".join(args)))
         if args[:2] == ["current-user", "me"]:
-            return Resultat(0, [[json.dumps({"groups": self.groupes})]], "")
+            return Resultat(0, [[json.dumps({"userName": self.moi, "groups": self.groupes})]], "")
         return Resultat(0, [["{}"]], "")
 
     def sql(self, profil, warehouse_id, sql, delai=180):
@@ -125,6 +127,21 @@ def test_profil_wu_admin_refuse(ws):
     v = lane.prouver_lab(charger_lab(MINI), CFG)
     assert v.code == 4 and "admin" in json.dumps(v.etapes)
     assert _sql_appels(ws) == []
+    assert ws.reinits == 0  # garde refusée : aucune remise à neuf, même finale
+
+
+def test_garde_refuse_un_profil_d_une_autre_identite(ws):
+    """Profil WU qui n'est pas `email_wu` : la remise à neuf viserait un autre compte (perte de données)."""
+    ws.moi = "apprenant@x.fr"
+    v = lane.prouver_lab(charger_lab(MINI), CFG)
+    assert v.code == 4 and ws.reinits == 0
+    assert _sql_appels(ws) == []
+
+
+def test_garde_refuse_wu_parmi_les_apprenants(ws):
+    cfg = Config("f", "w", WU, "wh1", ["a@x.fr", WU], "https://exemple.invalide/depot")
+    v = lane.prouver_lab(charger_lab(MINI), cfg)
+    assert v.code == 4 and ws.reinits == 0
 
 
 def test_lane_refuse_wu_avec_acces_system(ws):
@@ -224,11 +241,11 @@ def _sh(ws, monkeypatch, sortie=None, code=0, delai=False):
     def lancer(args, delai_s, commande=("databricks",), env=None):
         vus.append(([*commande, *args], {"timeout": delai_s, "env": env}))
         if delai:
-            raise lane._Delai
+            raise cli._Delai
         ok = "c1" in ws.etat and "neg" not in ws.etat
         out = sortie if sortie is not None else ("OK\nbruit\n" if ok else "KO : x\n")
         return subprocess.CompletedProcess(args, code, out, "")
-    monkeypatch.setattr(lane, "_lancer", lancer)
+    monkeypatch.setattr(cli, "_lancer", lancer)
     return vus
 
 
@@ -270,9 +287,91 @@ def test_controle_sh_delai_tue_le_groupe(ws, monkeypatch, tmp_path):
     debut = time.monotonic()
     assert lane._jouer(lab, CFG, c.chemin).code == 3
     assert time.monotonic() - debut < 10
-    time.sleep(0.2)
+    fin = time.monotonic() + 2  # le noyau peut mettre un instant à retirer le processus tué
+    while time.monotonic() < fin:
+        try:
+            os.kill(int(pid.read_text()), 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
     with pytest.raises(ProcessLookupError):
         os.kill(int(pid.read_text()), 0)
+
+
+def test_controle_sh_masque_avant_de_tronquer(ws, monkeypatch, tmp_path):
+    """Jeton à cheval sur la coupe à 300 caractères : masqué entier, pas tronqué puis laissé lisible."""
+    jeton = "da" + "pi" + "0123456789abcdef" * 2
+    lab, _ = _copie(tmp_path, controle=(".sh", "echo"))
+    _sh(ws, monkeypatch, sortie="x" * 279 + " " + jeton + "\n", code=1)
+    r = lane._jouer(lab, CFG, lab.controles[0].chemin)
+    assert r.code == 1 and jeton[:12] not in r.message
+
+
+def test_remise_a_neuf_finale_qui_plante_ne_masque_pas_le_code(ws, monkeypatch):
+    ws.negatif_inerte = True  # lane rouge, code 1
+    orig = ws.reinit
+
+    def reinit(cfg, email):
+        if ws.reinits == 3:  # 4e appel : remise à neuf finale
+            ws.reinits += 1
+            raise ValueError("boum")
+        return orig(cfg, email)
+    monkeypatch.setattr(lane, "reinitialiser", reinit)
+    v = lane.prouver_lab(charger_lab(MINI), CFG)
+    assert v.code == 1 and v.etapes[-1]["etape"] == "arrêt" and "ValueError" in v.etapes[-1]["detail"]
+
+
+def _toml(tmp_path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(f'profil_formateur="f"\nprofil_wu="w"\nemail_wu="{WU}"\nwarehouse_id="wh1"\n'
+                   'apprenants=[]\ndepot_public="https://exemple.invalide/depot"\n')
+    return cfg
+
+
+def test_main_refuse_lab_et_tous(ws, tmp_path):
+    with pytest.raises(SystemExit) as e:
+        lane.main(["--config", str(_toml(tmp_path)), str(MINI), "--tous"])
+    assert e.value.code == 2
+
+
+def test_main_config_absente(ws, tmp_path):
+    assert lane.main(["--config", str(tmp_path / "absente.toml"), str(MINI)]) == 7
+    assert ws.appels == []
+
+
+def _deux_labs(tmp_path, monkeypatch, negatif_b="SELECT 1"):
+    """Dépôt avec L01 (vert) et L02 (négatif `negatif_b` ; `SELECT 1` le rend inerte, donc rouge)."""
+    racine = tmp_path / "depot"
+    for nom, neg in (("L01-a", "SELECT 2"), ("L02-b", negatif_b)):
+        d = racine / "labs" / nom
+        shutil.copytree(MINI, d)
+        (d / "lab.toml").write_text((d / "lab.toml").read_text().replace('id = "MINI"', f'id = "{nom[:3]}"'))
+        (d / "negatifs" / "01-faux.sql").write_text(neg)
+    monkeypatch.setattr(lane, "RACINE", racine)
+
+
+def _rapports(tmp_path):
+    return sorted(p.name.split("-", 3)[3] for p in (tmp_path / "rapports").glob("*.json"))
+
+
+def test_main_tous_rend_le_code_du_lab_rouge(ws, tmp_path, monkeypatch):
+    _deux_labs(tmp_path, monkeypatch)
+    assert lane.main(["--config", str(_toml(tmp_path)), "--tous"]) == 1
+    assert _rapports(tmp_path) == ["L01.json", "L02.json"]
+
+
+def test_main_tous_continue_apres_un_lab_qui_plante(ws, tmp_path, monkeypatch):
+    _deux_labs(tmp_path, monkeypatch, negatif_b="SELECT 2")
+    orig = lane.prouver_lab
+
+    def prouver(lab, cfg):
+        if lab.id == "L01":
+            raise KeyError("réponse inattendue")
+        return orig(lab, cfg)
+    monkeypatch.setattr(lane, "prouver_lab", prouver)
+    assert lane.main(["--config", str(_toml(tmp_path)), "--tous"]) == 7
+    assert _rapports(tmp_path) == ["L01.json", "L02.json"]
+    assert not json.loads(next((tmp_path / "rapports").glob("*-L01.json")).read_text())["vert"]
 
 
 def test_erreur_de_format_en_cours_de_lane(ws, tmp_path):
