@@ -37,7 +37,7 @@ Le 2026-12-08, avec l'accord de l'opérateur, l'admin a passé `users` en `CAN_R
 
 ### 1.2 Objectifs
 
-- Faire refuser à `preparer` (code 4) un workspace où un principal autre que le groupe `admins` ou le formateur a sur `/Workspace/formation` un droit effectif autre que `CAN_READ`, hérité ou direct.
+- Faire refuser à `preparer` (code 4) un workspace où un principal autre que le groupe `admins` a sur `/Workspace/formation` un droit effectif autre que `CAN_READ`, hérité ou direct.
 - Faire ce contrôle avant l'import des notebooks et la création des jobs, pour ne rien publier dans un dossier ouvert.
 - Nommer dans le refus le principal, le droit et le remède (la commande qui restreint la racine).
 - Documenter le prérequis dans le guide de préparation et mettre à jour le constat et `TODOS.md`.
@@ -94,7 +94,6 @@ La garde vit dans l'étape `_notebooks` de `preparer`, après la pose de l'ACL d
 | Objet externe | Type | Entrée | Sortie | Interface/canal | Exigence |
 | --- | --- | --- | --- | --- | --- |
 | API Permissions | API externe | id du dossier | `{access_control_list:[{group_name\|user_name\|service_principal_name, all_permissions:[{permission_level, inherited}]}]}` | `databricks permissions get directories <id> -o json` (profil formateur) | sortie non JSON ou clé absente → 7 |
-| SCIM Me | API externe | — | `userName` | `_formateur(cfg)` existant | réutilisé |
 | Formateur | Utilisateur | `preparer.py` | code, journal | stdio | remède cité |
 
 ### 3.3 Dans le périmètre
@@ -113,8 +112,8 @@ Voir 1.3.
 
 | Objectif / contrainte | Stratégie | Détails |
 | --- | --- | --- |
-| P0 aucune préparation sur dossier ouvert | Lire l'ACL effective après le `set` et refuser tout droit non-lecture d'un principal autre que `admins` ou le formateur | §5.2, ADR-001 |
-| P0 aucun faux refus | Autoriser explicitement `admins` et le `userName` du formateur ; accepter `CAN_READ` hérité ou direct | ADR-002 |
+| P0 aucune préparation sur dossier ouvert | Lire l'ACL effective après le `set` et refuser tout droit non-lecture d'un principal autre que `admins` | §5.2, ADR-001 |
+| P0 aucun faux refus | Autoriser explicitement le groupe `admins` ; accepter `CAN_READ` hérité ou direct | ADR-002 |
 | P1 refus diagnosticable | Journal : principal, droit, `inherited`, commande `databricks permissions set directories 0 …` | §6.2 |
 | Héritage invisible au `set` | Lire `all_permissions` | §2 |
 | Code 4 | `Echec(4)` | ADR-003 |
@@ -130,19 +129,18 @@ flowchart LR
   N[_notebooks] --> S[permissions set ACL_DOSSIER]
   N --> G[_verifier_dossier_ferme]
   G --> CLI[(permissions get directories)]
-  G --> F[_formateur]
   N --> I[workspace import]
 ```
 
 | Nom | Responsabilité | Interface | Dépendances | Exigence | Emplacement | Risque |
 | --- | --- | --- | --- | --- | --- | --- |
 | `_notebooks` | Créer le dossier, poser l'ACL, vérifier, importer | `(cfg) -> None` | `_verifier_dossier_ferme` | aucun import si refus | `outils/preparer.py:155` | Faible |
-| `_verifier_dossier_ferme` | Refuser un droit effectif non-lecture hors admins/formateur | `(cfg, id_) -> None`, `Echec(4)`, `Echec(7)` | `_json`, `_champ`, `_formateur` | 1 appel CLI | `outils/preparer.py` (nouveau) | Moyen (faux refus) |
+| `_verifier_dossier_ferme` | Refuser un droit effectif non-lecture hors groupe `admins` | `(cfg, id_) -> None`, `Echec(4)`, `Echec(7)` | `_json`, `_champ`, `_inattendu` | 1 appel CLI | `outils/preparer.py` (nouveau) | Moyen (faux refus) |
 
 ### 5.2 Niveau 2
 
 1. `permissions get directories <id> -o json` → `access_control_list` (via `_champ`, sinon 7).
-2. Pour chaque entrée : principal = `group_name`, `user_name` ou `service_principal_name`. Ignorer `group_name == "admins"` et `user_name == _formateur(cfg)`.
+2. Pour chaque entrée : principal = `group_name`, `user_name` ou `service_principal_name`. Ignorer `group_name == "admins"` (pas d'exemption pour le formateur : `permissions set` remplace les droits directs, il n'a donc aucune entrée directe ; il est admin).
 3. Pour les autres, tout `permission_level` de `all_permissions` différent de `CAN_READ` est un refus : journal `dossier /Workspace/formation ouvert : <principal> a <niveau> (hérité|direct) ; restreindre la racine : databricks permissions set directories 0 --json '<ACL>'`, puis `Echec(4)`.
 
 ---
@@ -185,16 +183,16 @@ flowchart LR
   - Positive : une correction couvre L06, L07, les contrôles et les dossiers de la lane ; vérifiée sur le workspace réel.
   - Négative : réglage global du workspace ; les utilisateurs ne créent plus d'objets à la racine (ils gardent leur dossier personnel et `Shared`).
 
-### ADR-002 : liste d'autorisation admins + formateur, lecture seule pour tous les autres
+### ADR-002 : liste d'autorisation limitée au groupe admins, lecture seule pour tous les autres
 
 - **Statut** : proposée
 - **Contexte** : l'ACL effective contient au moins `users` et `admins` ; un admin individuel peut y figurer.
-- **Décision** : seuls le groupe `admins` et le `userName` du formateur peuvent avoir plus que `CAN_READ`.
+- **Décision** : seul le groupe `admins` peut avoir plus que `CAN_READ`.
   - Option écartée A : vérifier seulement le groupe `users`. Pourquoi : un autre groupe ou un apprenant nommé avec `CAN_EDIT` rouvrirait la faille.
   - Option écartée B : n'accepter aucun droit au-delà de la lecture, même pour les admins. Pourquoi : le dossier ne pourrait plus être géré.
 - **Conséquences** :
   - Positive : toute ouverture, quel que soit le principal, est refusée.
-  - Négative : un second formateur avec un droit direct sur le dossier provoque un refus ; il faut le retirer ou utiliser le groupe `admins`.
+  - Négative : un droit direct nommé (formateur ou autre) provoque un refus ; `permissions set` le retire, et le formateur est admin.
 
 ### ADR-003 : vérifier sans corriger, code 4
 
@@ -223,7 +221,7 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- | --- |
 | Faux refus sur le workspace restreint | Une entrée inattendue (autre groupe système) a un droit non-lecture | Préparation bloquée | Message nommant le principal ; ACL réelle relevée le 2026-12-08 (users, admins) | Passage réel de `preparer`, code 0 | Formateur | P1 |
 | Racine rouverte par un admin | Changement manuel du réglage global | Faille de retour | La garde refuse à chaque préparation | Test : ACL héritée ouverte → 4 | Formateur | P1 |
-| Une ACL refermée après la préparation | Racine rouverte pendant une session | Faille pendant la session | Hors objectif ; la lane suivante passe par `preparer` | — | Formateur | P2 |
+| Une ACL refermée après la préparation | Racine rouverte pendant une session | Faille pendant la session | Hors objectif ; la lane n'appelle pas `preparer` (elle appelle `reinitialiser`, `outils/lane.py:110`) : l'exposition des contrôles est bornée par leur réimport juste avant chaque jeu (`outils/lane.py:50-52`) et par le `preparer` de la session suivante | — | Formateur | P2 |
 
 ### 11.2 Dette technique
 

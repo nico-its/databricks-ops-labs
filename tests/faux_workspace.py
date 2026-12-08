@@ -19,6 +19,11 @@ class FauxWorkspace:
         self.sans_relance: list[str] = []  # commandes passées avec relance=False
         self.formateur = "formateur@x.fr"  # userName de `current-user me`
         self.createurs: dict[str, str] = {}  # nom de job -> créateur
+        # ACL effective de /Workspace/formation : relevé réel du 2026-12-08 après restriction de la racine
+        self.acl_dossier = {"access_control_list": [
+            {"group_name": "users", "all_permissions": [{"permission_level": "CAN_READ", "inherited": False},
+                                                         {"permission_level": "CAN_READ", "inherited": True}]},
+            {"group_name": "admins", "all_permissions": [{"permission_level": "CAN_MANAGE", "inherited": False}]}]}
         self._n = 100
 
     def brancher(self, monkeypatch, module):
@@ -79,6 +84,8 @@ class FauxWorkspace:
             return Resultat(0, [[json.dumps({"userName": self.formateur})]], "")
         if a == "jobs delete":
             self.jobs = {k: v for k, v in self.jobs.items() if str(v[0]) != args[2]}
+        if a == "permissions get" and args[2] == "directories":
+            return Resultat(0, [[json.dumps(self.acl_dossier)]], "")
         if a == "workspace import":
             self.existe.add("notebook")
         if a == "repos list":  # vide sur le workspace réel : le code ne doit pas s'y fier

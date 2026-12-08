@@ -152,16 +152,39 @@ def _importer(cfg: Config, dossier: str, nb: Path) -> None:
     journal(OUTIL, f"notebook {dossier.removeprefix(DOSSIER_FORMATION + '/')}/{nb.stem} mis à jour")
 
 
+def _verifier_dossier_ferme(cfg: Config, id_: int) -> None:
+    """Echec(4) si un principal autre que le groupe `admins` a plus que CAN_READ sur le dossier (ACL effective,
+    droits hérités compris) : un apprenant pourrait y modifier les notebooks et contrôles exécutés plus tard."""
+    acl = _champ(_json(cfg, "permissions", "get", "directories", str(id_), "-o", "json", attendu=dict),
+                 "access_control_list", "permissions get")
+    for entree in acl:
+        cle = next((k for k in ("group_name", "user_name", "service_principal_name") if k in entree), None)
+        if cle is None:
+            raise _inattendu("permissions get", "entrée sans principal")
+        if (cle, entree[cle]) == ("group_name", "admins"):
+            continue
+        for droit in _champ(entree, "all_permissions", "permissions get"):
+            niveau = _champ(droit, "permission_level", "permissions get")
+            if niveau != "CAN_READ":
+                origine = "hérité" if droit.get("inherited") else "direct"
+                journal(OUTIL, f"dossier {DOSSIER_FORMATION} ouvert : {entree[cle]} a {niveau} ({origine}) ; "
+                        "restreindre la racine : databricks permissions set directories 0 --json "
+                        f"'{json.dumps(ACL_DOSSIER, separators=(',', ':'))}'")
+                raise Echec(4)
+    journal(OUTIL, f"dossier {DOSSIER_FORMATION} en lecture seule pour les apprenants")
+
+
 def _notebooks(cfg: Config) -> None:
     """Notebooks du dépôt et contrôles notebook des labs : réimportés à chaque passage (pas objet d'apprenant).
 
-    Droits du dossier rejoués à chaque passage (`set` remplace les droits directs). Limite : un droit hérité
-    de la racine du workspace (CAN_MANAGE pour `users` sur certains workspaces) ne se retire pas d'ici.
+    Droits du dossier rejoués à chaque passage (`set` remplace les droits directs), puis ACL effective vérifiée :
+    un droit hérité de la racine du workspace ne se retire pas d'ici, la garde refuse (code 4) avant tout import.
     """
     _cmd(cfg, "workspace", "mkdirs", DOSSIER_FORMATION)
     id_ = _champ(_json(cfg, "workspace", "get-status", DOSSIER_FORMATION, "-o", "json", attendu=dict),
                  "object_id", "workspace get-status")
     _cmd(cfg, "permissions", "set", "directories", str(id_), "--json", json.dumps(ACL_DOSSIER))
+    _verifier_dossier_ferme(cfg, id_)
     for nb in sorted((RACINE / "notebooks").glob("*.py")):
         _importer(cfg, f"{DOSSIER_FORMATION}/notebooks", nb)
     for d in sorted(p.parent for p in (RACINE.parent / "labs").glob("*/lab.toml")):

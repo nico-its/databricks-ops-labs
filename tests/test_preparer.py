@@ -40,7 +40,8 @@ def test_preparer_cree_tout(ws):
     _ordre(ws.appels, "CREATE CATALOG IF NOT EXISTS formation", "CREATE SCHEMA IF NOT EXISTS formation.commun",
            "CREATE OR REPLACE VIEW formation.commun.mon_audit", "CREATE OR REPLACE VIEW formation.commun.mes_requetes",
            "CREATE OR REPLACE TABLE formation.commun.evenements", "workspace mkdirs /Workspace/formation",
-           "permissions set directories 4242", "workspace import /Workspace/formation/notebooks/",
+           "permissions set directories 4242", "permissions get directories 4242",
+           "workspace import /Workspace/formation/notebooks/",
            "CREATE SCHEMA IF NOT EXISTS formation.`a_b`",
            "GRANT USE CATALOG ON CATALOG formation TO `a.b@x.fr`",
            "GRANT USE SCHEMA, SELECT ON SCHEMA formation.commun TO `a.b@x.fr`",
@@ -505,3 +506,49 @@ def test_main_aiguille_preparer_reinitialiser_et_config(ws, tmp_path):
     assert any("CREATE CATALOG" in a for a in ws.appels)
     (tmp_path / "mauvais.toml").write_text("pas = = toml")
     assert preparer.main(["--session", "s", "--config", str(tmp_path / "mauvais.toml")]) == 7
+
+
+def _acl(*entrees):  # entrees : (clé, nom, [(niveau, hérité)])
+    return {"access_control_list": [{k: n, "all_permissions": [{"permission_level": niv, "inherited": h} for niv, h in p]}
+                                    for k, n, p in entrees]}
+
+
+_ADMINS = ("group_name", "admins", [("CAN_MANAGE", False)])
+_USERS_LECTURE = ("group_name", "users", [("CAN_READ", False), ("CAN_READ", True)])
+
+
+def _sans_import(ws):
+    return not [a for a in ws.appels if a.startswith(("workspace import", "jobs create"))]
+
+
+def test_dossier_ouvert_par_heritage_refuse(ws, capsys):
+    ws.acl_dossier = _acl(("group_name", "users", [("CAN_READ", False), ("CAN_MANAGE", True)]), _ADMINS)
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 4
+    assert _sans_import(ws)
+    err = capsys.readouterr().err
+    assert "dossier /Workspace/formation ouvert : users a CAN_MANAGE (hérité)" in err
+    assert "databricks permissions set directories 0" in err
+
+
+@pytest.mark.parametrize("entree", [("group_name", "equipe", [("CAN_EDIT", False)]),
+                                    ("service_principal_name", WU, [("CAN_RUN", False)]),
+                                    ("user_name", "a@x.fr", [("CAN_MANAGE", False)])])
+def test_dossier_ouvert_autres_principaux_refuse(ws, entree, capsys):
+    ws.acl_dossier = _acl(_USERS_LECTURE, _ADMINS, entree)
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 4
+    assert _sans_import(ws)
+    nom = "***" if entree[0].startswith("service") else entree[1]  # le journal masque les UUID
+    assert f"ouvert : {nom} a {entree[2][0][0]} (direct)" in capsys.readouterr().err
+
+
+def test_dossier_ferme_accepte(ws, capsys):
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 0
+    assert "dossier /Workspace/formation en lecture seule pour les apprenants" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("sortie", ['{}', '{"access_control_list": [{"group_name": "users"}]}',
+                                    '{"access_control_list": [{"all_permissions": []}]}'])
+def test_dossier_acl_illisible(ws, monkeypatch, sortie):
+    _remplacer(ws, monkeypatch, "permissions get directories", Resultat(0, [[sortie]], ""))
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 7
+    assert _sans_import(ws)
