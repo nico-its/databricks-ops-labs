@@ -4,7 +4,7 @@ Vous allez écrire un lab minimal, le faire charger par l'outillage, puis le rej
 
 ## Ce qu'il faut
 
-- Le dépôt cloné, Python 3 (bibliothèque standard et `pytest`), la CLI `databricks` 1.28.0 ou plus récente.
+- Le dépôt cloné, Python 3.11 ou plus (bibliothèque standard et `pytest`), la CLI `databricks` 1.28.0 ou plus récente.
 - Pour les étapes 1 à 4 : rien d'autre. Pour l'étape 5 : une session préparée (voir [Préparer une session](../howto/preparer-une-session.md)).
 
 ## Étape 1 : créer l'arborescence

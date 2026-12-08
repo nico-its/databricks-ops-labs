@@ -36,4 +36,4 @@ git config core.hooksPath .githooks                                      # hook 
 | Référence | [Format d'un lab](docs/reference/format-lab.md) |
 | Référence | [Constats sur le workspace](docs/reference/constats-workspace.md) |
 
-Conception : `docs/arch/` (spécification), `docs/plans/` (plan et revues). Reporté en v2 : `TODOS.md`.
+Conception : `docs/arch/` (spécifications), `docs/plans/` (plans et revues), `docs/adrs/` (décisions d'architecture). Reporté en v2 : `TODOS.md`.

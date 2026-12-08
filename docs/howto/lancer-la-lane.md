@@ -15,7 +15,7 @@ Une session préparée, à jour après le dernier `git pull` ([Préparer une ses
    ```
 
    Tous les labs : `caffeinate -i python3 outils/lane.py --tous`. `caffeinate -i` est nécessaire sur macOS : la mise en veille arrête les minuteurs d'attente.
-2. Lisez la dernière ligne : `<lab>: VERT` ou `ROUGE (code N)`. Le rapport JSON est écrit dans `rapports/` (ignoré par Git).
+2. Lisez la ligne de verdict : `<lab>: VERT (code 0, … s)` ou `<lab>: ROUGE (code N, … s)`, suivie d'une ligne par étape en échec. La dernière ligne donne le chemin du rapport JSON, écrit dans `rapports/` (ignoré par Git).
 3. Pour coller un résumé dans une PR publique, utilisez le rapport : les secrets, hôtes et UUID y sont masqués. Les identifiants de warehouse (16 caractères hexadécimaux) ne le sont **pas** : relisez le résumé, ou passez-le au scan (`python3 outils/scan_depot.py --stdin`), avant de le coller.
 
 ## Latences à attendre
@@ -37,8 +37,8 @@ Code de sortie 0 = tout vert. Sinon le premier code non nul est renvoyé.
 |---|---|
 | 1 | contrôle ou négatif rouge (« négatif rouge pour une autre raison » : le contrôle échoue, mais pas pour le motif attendu) |
 | 3 | délai dépassé : le run notebook ou l'instruction SQL en cours est annulé côté Databricks, sans relance de la soumission SQL |
-| 4 | droit refusé, ou garde de sécurité : WU admin, ou WU qui lit `system.*` |
+| 4 | droit refusé, ou garde de sécurité : WU admin, WU qui lit `system.*`, profil WU qui n'est pas `email_wu`, ou `email_wu` présent parmi les apprenants |
 | 5 | dépendance absente : table ou schéma introuvable, CLI `databricks` absente ou trop ancienne |
-| 7 | configuration ou format de lab invalide |
+| 7 | configuration ou format de lab invalide, réponse inattendue de la CLI, ou plantage de l'outillage |
 
-Tests de l'outillage : `python3 -m pytest -q`. Scan de confidentialité : `python3 outils/scan_depot.py` (0 = propre, 6 = trouvaille).
+Tests de l'outillage : `python3 -m pytest -q`. Scan de confidentialité : `python3 outils/scan_depot.py` (0 = propre, 6 = trouvaille, 7 = fichier passé en argument illisible).

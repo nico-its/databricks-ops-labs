@@ -1,7 +1,7 @@
 # Constats sur le workspace de formation AWS (tâche 0)
 
-Relevés le 2026-12-01 avec le profil formateur, sans aucune valeur propre à ITS. Ce document est
-à recopier dans `docs/reference/constats-workspace.md` du dépôt des labs, à la tâche 1.
+Relevés le 2026-12-01 avec le profil formateur, sans aucune valeur propre à ITS. Ce document a
+été recopié dans ce dépôt à la tâche 1.
 
 | Étape | Constat | Conséquence pour le plan |
 |---|---|---|

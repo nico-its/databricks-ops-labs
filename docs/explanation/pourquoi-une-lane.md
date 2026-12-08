@@ -28,7 +28,7 @@ formateur (admin) --preparer--> schéma, droits, données, vues, notebooks
 
 ## Limites connues
 
-- Les notebooks du dépôt et les contrôles vivent dans `/Workspace/formation`, où `preparer.py` donne `CAN_READ` au groupe `users`. Sur ce workspace, la racine `/Workspace` donne pourtant `CAN_MANAGE` à `users`, et ce droit hérité ne se retire pas : un apprenant peut encore modifier ces notebooks. Le job de L07 tourne sous l'identité de l'apprenant (`run_as`) et son notebook refuse une table ou un schéma hors périmètre : modifier le notebook ne donne donc aucun droit de plus. Un apprenant peut toutefois modifier le notebook qu'un autre lance.
+- Les apprenants ne peuvent plus modifier les notebooks ni les contrôles de `/Workspace/formation` : la racine du workspace est restreinte (prérequis, voir [Préparer une session](../howto/preparer-une-session.md)) et `preparer.py` refuse un dossier resté ouvert (code 4). Un admin qui rouvrirait la racine pendant une session rouvrirait la faille jusqu'à la préparation suivante. La garde lit les droits du dossier, pas ceux de chaque notebook : un droit direct posé par un admin sur un notebook échapperait au contrôle.
 - Le contrôle de L02 vérifie un `SHOW` sur le warehouse : le texte des requêtes est masqué pour un service principal, on ne peut donc pas contrôler le texte exact.
 - La cible `dev` du bundle de L09 est sans `mode: development` : les objets déployés n'ont pas le préfixe `[dev]`.
 

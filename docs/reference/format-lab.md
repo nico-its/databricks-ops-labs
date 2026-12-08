@@ -24,7 +24,7 @@ labs/<lab>/
 
 | Clé | Obligatoire | Rôle |
 |---|---|---|
-| `id` | oui | Identifiant du lab (`L04`). |
+| `id` | oui | Identifiant du lab (`L04`) : majuscules et chiffres seulement, sinon refusé. |
 | `titre` | oui | Titre affiché. |
 | `jour` | oui | `J1`, `J2`, `J3` ou `plus-loin`. Autre valeur : refusé. |
 | `duree_min` | oui | Durée prévue, en minutes. |
