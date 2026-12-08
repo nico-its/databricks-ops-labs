@@ -384,3 +384,25 @@ def test_notebook_timeout_seconds_entier(scenario, monkeypatch):
     corps = json.loads(soumission[soumission.index("--json") + 1])
     t = corps["tasks"][0]["timeout_seconds"]
     assert t == 90 and isinstance(t, int)
+
+
+# Généré par /gstack-ship (audit de couverture, étape 7).
+# Value: protects=un OSError au lancement de l'annulation ne transforme pas le délai du run en exception (code 3);
+#   fails_when=_annuler cesse de capturer OSError; why_new=seuls cancel réussi et cancel non nul sont testés;
+#   seam=none; no_claim=annulation réelle côté workspace (faux CLI, OSError simulée)
+def test_notebook_delai_annulation_oserror_garde_code_3(scenario, monkeypatch):
+    scenario([{"args_contient": "submit", "stdout": '{"run_id": 7}'}, _run("RUNNING", None)])
+    _piege(monkeypatch, "cancel-run", OSError("boom"))
+    assert cli.executer_notebook("p", "/n", {}, delai=0).code == 3
+
+
+# Généré par /gstack-ship (audit de couverture, étape 7).
+# Value: protects=OSError à la soumission (aucun run_id) se propage sans cancel-run sur un run inexistant;
+#   fails_when=la garde run_id is None de _annuler_run saute; why_new=les tests BaseException ont tous un run_id;
+#   seam=none; no_claim=comportement réel de la CLI à la soumission (faux CLI, OSError simulée)
+def test_notebook_oserror_a_la_soumission_sans_annulation(scenario, monkeypatch):
+    scenario([])
+    vus = _piege(monkeypatch, "submit", OSError("boom"))
+    with pytest.raises(OSError):
+        cli.executer_notebook("p", "/n", {})
+    assert not [v for v in vus if "cancel-run" in v]

@@ -552,3 +552,14 @@ def test_dossier_acl_illisible(ws, monkeypatch, sortie):
     _remplacer(ws, monkeypatch, "permissions get directories", Resultat(0, [[sortie]], ""))
     assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 7
     assert _sans_import(ws)
+
+
+# Généré par /gstack-ship (audit de couverture, étape 7).
+# Value: protects=seul le groupe `admins` est exempté de la garde, pas un utilisateur ou SP nommé admins;
+#   fails_when=l'exemption compare le nom sans le type de principal; why_new=les cas refusés n'ont aucun nom admins;
+#   seam=none; no_claim=forme réelle de permissions get (faux workspace)
+@pytest.mark.parametrize("cle", ["user_name", "service_principal_name"])
+def test_dossier_principal_nomme_admins_non_exempte(ws, cle):
+    ws.acl_dossier = _acl(_USERS_LECTURE, _ADMINS, (cle, "admins", [("CAN_MANAGE", False)]))
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 4
+    assert _sans_import(ws)
