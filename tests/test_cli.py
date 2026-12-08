@@ -79,12 +79,12 @@ def test_executer_sql_dependance(scenario, classe):
 
 def test_executer_sql_relance_une_fois_sur_delai(scenario):
     # Délai pendant le sondage (statement_id connu, annulé) : une relance.
-    lent = {"args_contient": "statements/s1", "dort": 3}
+    lent = {"args_contient": "statements/s1", "dort": 6}
     scenario([_sql("PENDING"), lent, {"args_contient": "statements/s1/cancel"}, _sql("SUCCEEDED")])
-    assert cli.executer_sql("p", "wh", "select 1", delai=0.3).code == 0
+    assert cli.executer_sql("p", "wh", "select 1", delai=2).code == 0
     cli._version_ok = False
     scenario([_sql("PENDING"), lent, {"args_contient": "statements/s1/cancel"}] * 2)
-    assert cli.executer_sql("p", "wh", "select 1", delai=0.3).code == 3
+    assert cli.executer_sql("p", "wh", "select 1", delai=2).code == 3
 
 
 def test_executer_sql_delai_du_post_sans_relance(scenario, tmp_path):
