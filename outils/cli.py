@@ -204,6 +204,10 @@ def _statement(profil: str, warehouse_id: str, sql: str, delai: float) -> Result
         # Même raison : ne pas laisser la requête tourner sur l'entrepôt.
         _annuler(profil, f"statement {id_}", ["api", "post", f"/api/2.0/sql/statements/{id_}/cancel"])
         raise
+    except BaseException:
+        # OSError, interruption clavier : même raison, puis on propage tel quel.
+        _annuler(profil, f"statement {id_}", ["api", "post", f"/api/2.0/sql/statements/{id_}/cancel"])
+        raise
     statut = _statut(r)
     if statut.get("state") == "SUCCEEDED":
         res = r.get("result", {})
@@ -264,7 +268,7 @@ def executer_notebook(profil: str, chemin_workspace: str, parametres: dict[str, 
     fin = time.time() + delai
     corps = json.dumps({"run_name": "labs-outils", "tasks": [{"task_key": "c", "notebook_task": {
         "notebook_path": chemin_workspace, "base_parameters": parametres},
-        "timeout_seconds": delai}]})
+        "timeout_seconds": int(delai)}]})
     run_id = None
     fini = False  # état terminal vu : plus rien à annuler
     try:
@@ -303,3 +307,7 @@ def executer_notebook(profil: str, chemin_workspace: str, parametres: dict[str, 
         _annuler_run(profil, run_id, fini)
         texte = str(e)
         return _fin(_classer_texte(texte), texte)
+    except BaseException:
+        # OSError, interruption clavier : annuler le run (sauf état terminal vu), puis propager.
+        _annuler_run(profil, run_id, fini)
+        raise

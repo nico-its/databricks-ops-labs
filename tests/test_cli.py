@@ -345,3 +345,42 @@ def test_notebook_get_run_output_en_echec_sans_annulation(scenario, tmp_path):
               {"args_contient": "cancel-run 7"}])
     assert cli.executer_notebook("p", "/n", {}).code == 1
     assert len(_appels(tmp_path)) == 1  # cancel-run non consommé
+
+
+def _piege(monkeypatch, motif, exc):
+    """Remplace `_lancer` : lève `exc` sur l'appel contenant `motif`, note les autres."""
+    reel, vus = cli._lancer, []
+
+    def faux(args, delai):
+        if motif in " ".join(args):
+            raise exc
+        vus.append(list(args))
+        return reel(args, delai)
+    monkeypatch.setattr(cli, "_lancer", faux)
+    return vus
+
+
+def test_notebook_oserror_au_sondage_annule_le_run(scenario, tmp_path, monkeypatch):
+    scenario([{"args_contient": "submit", "stdout": '{"run_id": 7}'}, {"args_contient": "cancel-run 7"}])
+    _piege(monkeypatch, "get-run ", OSError("boom"))
+    with pytest.raises(OSError):
+        cli.executer_notebook("p", "/n", {})
+    assert _appels(tmp_path) == []  # cancel-run consommé
+
+
+def test_statement_interruption_au_sondage_annule(scenario, tmp_path, monkeypatch):
+    scenario([_sql("PENDING"), {"args_contient": "statements/s1/cancel"}])
+    _piege(monkeypatch, "api get", KeyboardInterrupt())
+    with pytest.raises(KeyboardInterrupt):
+        cli.executer_sql("p", "wh", "select 1")
+    assert _appels(tmp_path) == []
+
+
+def test_notebook_timeout_seconds_entier(scenario, monkeypatch):
+    scenario([{"args_contient": "submit", "stdout": '{"run_id": 7}'}, _run("TERMINATED", "FAILED")])
+    vus = _piege(monkeypatch, "jamais", OSError())
+    cli.executer_notebook("p", "/n", {}, delai=90.0)
+    soumission = next(v for v in vus if v[:2] == ["jobs", "submit"])
+    corps = json.loads(soumission[soumission.index("--json") + 1])
+    t = corps["tasks"][0]["timeout_seconds"]
+    assert t == 90 and isinstance(t, int)
