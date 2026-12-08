@@ -55,3 +55,13 @@ def test_nettoyer_config_invalide(ws, tmp_path):
     (tmp_path / "c.toml").write_text("pas = = toml")
     assert nettoyer.main(["--session", "s", "--config", str(tmp_path / "c.toml")]) == 7
     assert ws.appels == []
+
+
+# Value: protects=nettoyer.main lit la config puis supprime les objets de la session et rend 0; fails_when=main n'appelle plus nettoyer ou perd le code; why_new=seul le cas config invalide de main est testé; seam=none; no_claim=CLI réelle (faux workspace)
+def test_main_nettoie_la_session(ws, tmp_path):
+    preparer.preparer(CFG, "s")
+    f = tmp_path / "c.toml"
+    f.write_text('profil_formateur="f"\nprofil_wu="w"\nemail_wu="11111111-2222-3333-4444-555555555555"\n'
+                 'warehouse_id="wh1"\napprenants=["x@x.fr"]\ndepot_public="https://exemple.invalide/d"\n')
+    assert nettoyer.main(["--session", "s", "--config", str(f)]) == 0
+    assert "DROP SCHEMA IF EXISTS formation.`x` CASCADE" in " ".join(ws.appels)

@@ -485,3 +485,23 @@ def test_job_l07_formateur_illisible(ws, monkeypatch):
     _job_etranger(ws)
     _remplacer(ws, monkeypatch, "current-user me", Resultat(0, [["{}"]], ""))
     assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 7
+
+
+def _config_toml(tmp_path, apprenants='["x@x.fr"]'):
+    f = tmp_path / "c.toml"
+    f.write_text(f'profil_formateur="f"\nprofil_wu="w"\nemail_wu="{WU}"\nwarehouse_id="wh1"\n'
+                 f'apprenants={apprenants}\ndepot_public="{DEPOT}"\n')
+    return f
+
+
+# Value: protects=main route --reinitialiser vers reinitialiser, sinon preparer, et rend 7 sur config illisible; fails_when=l'aiguillage est inversé ou le code de config perdu; why_new=main n'est appelé par aucun test; seam=none; no_claim=CLI réelle (faux workspace)
+def test_main_aiguille_preparer_reinitialiser_et_config(ws, tmp_path):
+    f = _config_toml(tmp_path)
+    assert preparer.main(["--session", "s", "--config", str(f), "--reinitialiser", "x@x.fr"]) == 0
+    assert any("DROP SCHEMA IF EXISTS formation.`x`" in a for a in ws.appels)
+    assert not any("CREATE CATALOG" in a for a in ws.appels)
+    ws.appels.clear()
+    assert preparer.main(["--session", "s", "--config", str(f)]) == 0
+    assert any("CREATE CATALOG" in a for a in ws.appels)
+    (tmp_path / "mauvais.toml").write_text("pas = = toml")
+    assert preparer.main(["--session", "s", "--config", str(tmp_path / "mauvais.toml")]) == 7

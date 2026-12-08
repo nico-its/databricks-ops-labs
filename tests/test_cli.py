@@ -269,3 +269,25 @@ def test_executer_script_masque_avant_de_tronquer(tmp_path):
     s.write_text(f"printf '%s %s' {'x' * 279} {jeton}\nexit 1\n")
     r = cli.executer_script([str(s)], dict(os.environ), 5)
     assert r.code == 1 and jeton[:12] not in r.message
+
+
+# Value: protects=CLI databricks absente du PATH rend le code 5, sans exception; fails_when=OSError du lancement n'est plus capturée; why_new=seul le cas « version trop vieille » est testé; seam=none; no_claim=poste réel sans CLI (PATH vidé, pas de vraie installation)
+def test_cli_absente_du_path_code_5(scenario, tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path / "vide"))
+    r = cli.executer_cmd("p", ["jobs", "list"])
+    assert r.code == 5 and "injoignable" in r.message
+
+
+# Value: protects=l'échec de cancel-run ne masque pas le code 3 du délai; fails_when=un cancel-run non nul change ou fait lever le code; why_new=le test existant n'exerce que l'annulation réussie; seam=none; no_claim=annulation réelle côté workspace (faux CLI)
+def test_notebook_timeout_annulation_echouee_garde_code_3(scenario):
+    scenario([{"args_contient": "submit", "stdout": '{"run_id": 7}'}, _run("RUNNING", None),
+              {"args_contient": "cancel-run 7", "code": 1, "stdout": "refusé"}])
+    assert cli.executer_notebook("p", "/n", {}, delai=0).code == 3
+
+
+# Value: protects=un 'state' de run qui n'est pas un objet donne le code 7; fails_when=la garde isinstance(etat, dict) saute et lève AttributeError; why_new=test_notebook_sans_tasks ne couvre que 'tasks'; seam=none; no_claim=forme réelle des réponses jobs get-run (faux CLI)
+def test_notebook_state_mal_forme_code_7(scenario):
+    scenario([{"args_contient": "submit", "stdout": '{"run_id": 7}'},
+              {"args_contient": "get-run ", "stdout": '{"state": "TERMINATED"}'}])
+    r = cli.executer_notebook("p", "/n", {})
+    assert r.code == 7 and "state" in r.message
