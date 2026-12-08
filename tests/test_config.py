@@ -52,7 +52,9 @@ def test_config_introuvable(tmp_path):
 
 
 def test_config_exemple_se_charge():
-    assert charger_config(RACINE / "config.exemple.toml").apprenants == ["prenom.nom@exemple.fr"]
+    cfg = charger_config(RACINE / "config.exemple.toml")
+    assert cfg.apprenants == ["prenom.nom@exemple.fr"]
+    assert cfg.email_wu not in cfg.apprenants  # sinon la garde de la lane refuse (code 4)
 
 
 @pytest.mark.parametrize("cle", [k for k in COMPLETE if k != "apprenants"])
