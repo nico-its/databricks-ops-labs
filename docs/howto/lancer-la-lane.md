@@ -36,7 +36,7 @@ Code de sortie 0 = tout vert. Sinon le premier code non nul est renvoyé.
 | Code | Sens |
 |---|---|
 | 1 | contrôle ou négatif rouge (« négatif rouge pour une autre raison » : le contrôle échoue, mais pas pour le motif attendu) |
-| 3 | délai dépassé |
+| 3 | délai dépassé : le run notebook ou l'instruction SQL en cours est annulé côté Databricks, sans relance de la soumission SQL |
 | 4 | droit refusé, ou garde de sécurité : WU admin, ou WU qui lit `system.*` |
 | 5 | dépendance absente : table ou schéma introuvable, CLI `databricks` absente ou trop ancienne |
 | 7 | configuration ou format de lab invalide |
