@@ -12,6 +12,7 @@
 | Date | Résumé du changement | Besoin à l'origine |
 | --- | --- | --- |
 | 2026-12-08 | Première version | Constat de la revue de sécurité : un job `l07-<slug>` est accepté sur son seul nom |
+| 2026-12-08 | Risque de course mis à jour après la revue finale | Revue finale de la branche |
 
 ## Grille de relecture
 
@@ -263,7 +264,7 @@ Aucun état persistant, aucun cache : `_formateur` relit l'identité à chaque j
 | --- | --- | --- | --- | --- | --- | --- |
 | Faux refus du job légitime | `creator_user_name` et `userName` diffèrent de format (casse, SP) | Préparation bloquée au code 4 | Comparaison exacte, vérifiée sur le workspace réel (deux adresses e-mail pour un profil utilisateur) | Passage réel de `preparer` après la fusion, code 0 | Formateur | P1 |
 | Apprenants non préparés après un refus | Job étranger sur un apprenant en début de liste | Session à moitié préparée | Message avec le remède ; la relance est idempotente | Test : refus → 4, puis suppression → 0 | Formateur | P2 |
-| Course dans `reinitialiser` non couverte | A crée le job entre `delete` et `create` (quelques secondes) | Identique au constat d'origine | Hors objectif (1.3) ; la relecture après délai est gardée (ADR-001) | — | Formateur | P2 |
+| Course dans `reinitialiser` | A crée le job entre `delete` et `create` (quelques secondes) | Job étranger refusé (code 4) par la garde ; reste un déni de service (préparation bloquée) | Garde dans `_job_id` (ADR-001) | — | Formateur | P2 |
 
 ### 11.2 Dette technique
 

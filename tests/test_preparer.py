@@ -440,11 +440,21 @@ def test_job_l07_notebook_etranger_refuse(ws, capsys):
     [],
     [_TACHE_MODELE, _TACHE_ETRANGERE],
     [{"task_key": "t", "spark_python_task": {"python_file": "/x.py"}}],
-], ids=["sans_tache", "tache_en_plus", "sans_notebook"])
+    [{"task_key": "t", "notebook_task": None}],
+], ids=["sans_tache", "tache_en_plus", "sans_notebook", "notebook_null"])
 def test_job_l07_taches_non_conformes_refusees(ws, taches):
     _job_etranger(ws, taches=taches)
     assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 4
     assert _sans_ecriture_sur_900(ws)
+
+
+def test_job_l07_refus_puis_suppression_reussit(ws):
+    _job_etranger(ws, createur="a@x.fr")
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 4
+    del ws.jobs["l07-x"]
+    ws.createurs.pop("l07-x", None)
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 0
+    assert any(a.startswith(f"permissions update jobs {ws.jobs['l07-x'][0]}") for a in ws.appels)
 
 
 def test_job_l07_legitime_avec_cles_par_defaut_accepte(ws):

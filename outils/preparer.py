@@ -199,11 +199,11 @@ def _job_id(cfg: Config, nom: str) -> int | None:
     # Chemin lu dans le modèle (sans `{slug}`) : seul notebook qu'un job l07 a le droit d'exécuter.
     modele = json.loads((RACINE / "jobs" / "l07.json").read_text(encoding="utf-8"))
     chemin = modele["tasks"][0]["notebook_task"]["notebook_path"]
-    taches = jobs[0].get("settings", {}).get("tasks") or []
+    taches = (jobs[0].get("settings") or {}).get("tasks") or []
     raisons = []
     if createur != _formateur(cfg):
         raisons.append("créateur")
-    if not taches or any(t.get("notebook_task", {}).get("notebook_path") != chemin for t in taches):
+    if not taches or any((t.get("notebook_task") or {}).get("notebook_path") != chemin for t in taches):
         raisons.append("tâches")
     if raisons:
         journal(OUTIL, f"job {nom} ({id_}) refusé : {', '.join(raisons)}, créateur {createur}")
