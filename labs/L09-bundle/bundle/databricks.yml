@@ -1,0 +1,23 @@
+# Bundle du lab L09. L'hôte n'est pas écrit ici : il vient du profil (DATABRICKS_CONFIG_PROFILE ou --profile).
+bundle:
+  name: l09-bundle
+
+variables:
+  slug:
+    description: Votre identifiant (nom de votre schéma)
+
+resources:
+  jobs:
+    l09:
+      name: l09-${var.slug}
+      tasks:
+        - task_key: tache
+          notebook_task:
+            notebook_path: ./src/l09_tache.py
+            base_parameters:
+              nom: bundle
+
+# Sans `mode: development` : pas de préfixe `[dev …]` sur le nom du job, que le contrôle cherche tel quel.
+targets:
+  dev:
+    default: true

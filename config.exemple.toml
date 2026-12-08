@@ -4,7 +4,7 @@
 #   00000000-1111-2222-3333-444444444444
 profil_formateur = "formateur"
 profil_wu = "wu"
-email_wu = "prenom.nom@exemple.fr"
+email_wu = "00000000-1111-2222-3333-444444444444"  # application id du service principal WU
 warehouse_id = "0000000000000000"
 apprenants = ["prenom.nom@exemple.fr"]
 depot_public = "https://github.com/nico-its/databricks-ops-labs"

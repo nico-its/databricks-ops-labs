@@ -6,7 +6,7 @@ Plan de test : `2026-12-01-labs-aws-test-plan.md`
 
 ## Scope Challenge
 
-**A. Existant.** Le format de lab, la lane et `sans_mot_de_passe` viennent de `klastro-labs` (`outils/klastro_mcp.py:107`). Ils sont réutilisés, sauf l'adaptateur de l'API Klastro, qui est remplacé par la CLI `databricks`. Pas de recherche web : pas de nouveau motif d'infrastructure, puisque CLI, `subprocess` et `tomllib` sont standards.
+**A. Existant.** Le format de lab, la lane et `sans_mot_de_passe` viennent d'un dépôt modèle interne. Ils sont réutilisés, sauf l'adaptateur de l'API de la plateforme de labs, qui est remplacé par la CLI `databricks`. Pas de recherche web : pas de nouveau motif d'infrastructure, puisque CLI, `subprocess` et `tomllib` sont standards.
 Complexité : environ 25 fichiers et 10 modules nouveaux (estimation), donc le seuil est franchi.
 
 **B. Structure.** D1 a gardé l'**Original arrangement** (10 modules). Réponses sur le périmètre fonctionnel : aucune nouvelle coupe, celles de la CEO sont déjà appliquées. Remèdes en attente au moment de D1 : ENG-1, ENG-2, ENG-3.
@@ -17,12 +17,12 @@ Résultat : **scope accepted as-is**.
 | Ligne | Verdict | Résumé | Preuve |
 |---|---|---|---|
 | premise-table | finding | `unverified=4` (API statements, droits du propriétaire de la vue, `bundle`, sortie du notebook), tous portés par la tâche 0 | plan, tâche 0, étapes 4 à 7 |
-| already-done | pass | Dépôt cible absent, aucun commit `its/databricks` depuis 00dde41 | `gh repo view` ; `git log -- its/databricks` |
+| already-done | pass | Dépôt cible absent, aucun commit dans le dossier du parcours (dépôt privé) depuis 00dde41 | `gh repo view` ; `git log` du dossier du parcours |
 | surface-check | finding | CLI non installée : les sous-commandes citées ne sont pas vérifiées par `--help` ; reporté à la tâche 0 | `which databricks` : not found |
 | binding-decisions | pass | Décisions opérateur et décisions CEO respectées | `conception/niveau-2-aws-2026-11-25.md` ; revue CEO |
 | numbers | finding | Lane ≤ 15 min `[estimated]`, probablement trop court (≈ 40 exécutions de contrôle, dont des notebooks serverless à ~1-2 min) ; à remesurer à la tâche 5 | spec §7.2 |
 | deferred-asks | pass | Aucun ticket lié | — |
-| pr-count | pass | Une PR par tâche dans le dépôt neuf, plus un commit dans `ia` pour la page | plan, tâche 11 |
+| pr-count | pass | Une PR par tâche dans le dépôt neuf, plus un commit dans le dépôt privé pour la page | plan, tâche 11 |
 
 PLAN_REALITY : 7/7 lignes, 4 non vérifiées.
 
@@ -117,7 +117,7 @@ Lacunes critiques : 0.
 | Tâche 1 | `outils/` (sécurité), CI | — |
 | Tâches 2 à 5 | `outils/` | Tâche 1, en séquence (modules partagés) |
 | Tâches 6 à 10 | `labs/` | Tâche 5 |
-| Tâche 11 | `docs/`, page `ia` | Tâches 6 à 10 |
+| Tâche 11 | `docs/`, page du parcours (privée) | Tâches 6 à 10 |
 
 L'écriture des labs (tâches 6 à 10) peut se faire en parallèle, car les dossiers `labs/` sont disjoints. Mais **les lanes réelles restent séquentielles** : elles partagent l'identité WU de test et le schéma qu'elle remet à neuf. Ordre d'exécution : 1 → 2 → 3 → 4 → 5, puis les labs en séquence, puis 11.
 

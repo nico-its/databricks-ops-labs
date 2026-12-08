@@ -4,16 +4,16 @@
 
 **Objectif :** livrer un dépôt public de 10 labs Databricks AWS (L01 à L09 et L11 ; L10, L12 et la démonstration L13 reportés en v2, revue CEO du 2026-12-01), chacun prouvé par une lane sous identité workspace user, avec la préparation et le nettoyage d'une session.
 
-**Architecture :** sources de lab versionnées (`lab.toml`, `etapes/`, `controles/`, `corriges/`, `negatifs/`) sur le modèle de `peounimate/coreteam-ia/klastro-labs`. Un outillage en Python stdlib pilote la CLI `databricks` par `subprocess` : préparation, nettoyage, lane. Un scan par motifs et un filtre de sortie empêchent toute valeur propre à ITS d'atteindre le dépôt public.
+**Architecture :** sources de lab versionnées (`lab.toml`, `etapes/`, `controles/`, `corriges/`, `negatifs/`) sur le modèle d'un dépôt modèle interne. Un outillage en Python stdlib pilote la CLI `databricks` par `subprocess` : préparation, nettoyage, lane. Un scan par motifs et un filtre de sortie empêchent toute valeur propre à ITS d'atteindre le dépôt public.
 
 **Stack :** Python ≥ 3.11 (stdlib seule, `tomllib`), CLI `databricks` (version minimale relevée à la tâche 0), pytest, GitHub Actions.
 
-**Spec :** `its/databricks/docs/arch/2026-12-01-labs-aws-spec.md` (dépôt privé `ia`), copiée dans `docs/arch/` du nouveau dépôt à la tâche 1.
+**Spec :** la spec du dépôt privé du parcours, copiée dans `docs/arch/` du nouveau dépôt à la tâche 1.
 
 ## Contraintes globales
 
 - Dépôt : GitHub `nico-its/databricks-ops-labs`, créé **privé**. Il ne passe public qu'en phase ship, après `/cso` et un scan de tout l'historique (risque R1).
-- Clone local : `~/Documents/databricks-ops-labs`.
+- Clone local : `databricks-ops-labs`.
 - Serverless uniquement : notebooks, jobs et SQL warehouse serverless. Aucun cluster, aucune cluster policy, aucun choix de runtime.
 - Les apprenants sont **workspace users**. La lane tourne sous un profil WU de test, distinct du profil formateur, et refuse de tourner si ce profil est admin.
 - Aucune valeur ITS dans le dépôt : hôte, `account_id`, id du warehouse, e-mails et noms vivent dans `config.local.toml`, ignoré par Git. Le dépôt ne contient que `config.exemple.toml`.
@@ -53,7 +53,7 @@ databricks-ops-labs/
   docs/arch/  docs/plans/  docs/adrs/  docs/{tutorial,howto,reference,explanation}/
   outils/
     journal.py                      journal(outil, message)
-    sans_secret.py                  sans_secret(x) — portage de klastro-labs
+    sans_secret.py                  sans_secret(x) — portage du dépôt modèle interne
     scan_depot.py                   scanner(chemins) -> list[Trouvaille] ; main()
     config.py                       Config, charger_config(chemin)
     identite.py                     slug(email)
@@ -104,8 +104,8 @@ Cette tâche conditionne les tâches 2, 4 et 6 à 10. Elle est faite par l'opér
 **Interfaces :**
 - Produit : `journal(outil: str, message: str) -> None` ; `sans_secret(x: object) -> object`, qui garde la structure et masque en `***` ; `Trouvaille(chemin: str, ligne: int, motif: str)` ; `scanner(chemins: list[Path]) -> list[Trouvaille]` ; `scan_depot.main(argv) -> int` (0 propre, 6 trouvaille ; `--stdin` scanne le flux d'entrée, utilisé au ship sur `git log -p`). Test : `main(["--stdin"])` avec une adresse du domaine e-mail ITS en entrée donne 6.
 
-- [ ] **Étape 1 :** `gh repo create nico-its/databricks-ops-labs --private --clone` dans `~/Documents`. Activer le hook : `git config core.hooksPath .githooks`.
-- [ ] **Étape 2 : tests en échec.** `test_sans_secret.py` porte les cas de `klastro-labs/tests/test_klastro_mcp.py` qui visent `sans_mot_de_passe`, plus :
+- [ ] **Étape 1 :** `gh repo create nico-its/databricks-ops-labs --private --clone` dans le dossier de travail. Activer le hook : `git config core.hooksPath .githooks`.
+- [ ] **Étape 2 : tests en échec.** `test_sans_secret.py` porte les cas des tests du dépôt modèle interne qui visent `sans_mot_de_passe`, plus :
   - `sans_secret("https://dbc-1a2b3c4d-5e6f.cloud.databricks.com/x")` ne contient plus `dbc-1a2b3c4d-5e6f` ;
   - un jeton `dapi` suivi de 32 caractères hexadécimaux (assemblé par concaténation) est masqué.
   - `sans_secret("formation.0f1e2d3c_4b5a_6978_8796_a5b4c3d2e1f0")` et la forme avec tirets ne contiennent plus l'UUID (schéma du SP de test, constat de la tâche 0).
@@ -118,7 +118,7 @@ Cette tâche conditionne les tâches 2, 4 et 6 à 10. Elle est faite par l'opér
 
   `test_journal.py` : le format correspond à `^\[lane\] \d\d:\d\d:\d\dZ ` et un jeton est masqué.
 - [ ] **Étape 3 :** `python3 -m pytest tests -q`. Attendu : échecs par import manquant.
-- [ ] **Étape 4 :** porter `sans_mot_de_passe` de `klastro-labs/outils/klastro_mcp.py:107` vers `outils/sans_secret.py`, sous le nom `sans_secret`, et ajouter les motifs `dapi[0-9a-f]{32}`, `dose[0-9a-f]+` et `[a-z0-9-]+\.cloud\.databricks\.com`. Écrire `scan_depot.py` : motifs de `sans_secret`, plus `@itsgroup\.com` et un UUID précédé de `account`. Il parcourt `git ls-files` et ignore `config.exemple.toml` pour les valeurs fictives déclarées. Écrire `journal.py`.
+- [ ] **Étape 4 :** porter `sans_mot_de_passe` du dépôt modèle interne vers `outils/sans_secret.py`, sous le nom `sans_secret`, et ajouter les motifs `dapi[0-9a-f]{32}`, `dose[0-9a-f]+` et `[a-z0-9-]+\.cloud\.databricks\.com`. Écrire `scan_depot.py` : motifs de `sans_secret`, plus `@itsgroup\.com` et un UUID précédé de `account`. Il parcourt `git ls-files` et ignore `config.exemple.toml` pour les valeurs fictives déclarées. Écrire `journal.py`.
 - [ ] **Étape 5 :** `python3 -m pytest tests -q`. Attendu : tout passe.
 - [ ] **Étape 6 :** `.githooks/pre-push` lance `python3 outils/scan_depot.py` et bloque si le code n'est pas 0. `ci.yml` exécute, sur `push` et `pull_request` : `actions/checkout`, puis `setup-python` 3.11, puis `pip install pytest`, `python3 -m pytest -q` et `python3 outils/scan_depot.py`. Aucun secret de dépôt.
 - [ ] **Étape 7 :** commit, push, puis vérifier le statut de la CI : `gh run watch`, attendu vert. Vérifier `gh repo view --json visibility` : attendu `PRIVATE`.
@@ -199,7 +199,7 @@ echecs = [1]
 - [ ] **Étape 1 : tests en échec.** `charger_lab(lab-mini)` donne `Lab.id == "MINI"`. Les cas suivants lèvent `ErreurFormat` : un corrigé absent pour un contrôle, un négatif dont `echecs` vise un numéro inexistant, `jour` hors liste, un fichier d'étape manquant. `rendre("${schema}.t", {"schema": "formation.abc"}) == "formation.abc.t"`, et `rendre("${x}", {})` lève `ErreurFormat`.
 - [ ] **Étape 2 :** lancer les tests. Attendu : FAIL.
 - [ ] **Étape 3 :** implémenter avec `tomllib`. La sorte de contrôle se déduit de l'extension : `.sql`, `.py` (notebook), `.sh`.
-- [ ] **Étape 4 :** lancer les tests. Attendu : PASS. Écrire `docs/reference/format-lab.md`, une table par section du toml, sur le modèle de celui de `klastro-labs`.
+- [ ] **Étape 4 :** lancer les tests. Attendu : PASS. Écrire `docs/reference/format-lab.md`, une table par section du toml, sur le modèle de celui du dépôt modèle interne.
 - [ ] **Étape 5 :** commit `feat(outils): chargement et validation des labs`.
 
 ---
@@ -343,7 +343,7 @@ Les contrôles `.sql` s'exécutent dans le SQL editor. Les contrôles `.py` sont
 
 **Fichiers :**
 - Créer : `docs/tutorial/creer-un-lab.md`, `docs/howto/preparer-une-session.md` (avec la liste des demandes à l'admin du compte : WU de test, groupe `formation-binome`, system tables, warehouse), `docs/howto/lancer-la-lane.md`, `docs/explanation/pourquoi-une-lane.md`, `README.md` complet
-- Modifier : `its/databricks/parcours-databricks-ops.html` (dépôt privé `ia`), puis republier l'artefact au même lien
+- Modifier : la page du parcours (privée), puis republier l'artefact au même lien
 
 - [ ] Produire la doc avec `/document-generate`.
 - [ ] Dans la page, ajouter une étape `exercice` par lab dans `aws-j1`, `aws-j2` et `aws-j3` (selon `jour`), avec un lien vers `etapes/` du dépôt public. Mettre à jour les durées : J1 ~6 h 15, J2 ~8 h 15, J3 ~7 h 15. Retirer « combler les pré-requis AWS » de J1. Les nouveaux `data-id` sont préfixés `aws-lNN`.

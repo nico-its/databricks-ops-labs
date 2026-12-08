@@ -1,0 +1,15 @@
+id = "L05"
+titre = "Row filter et column mask"
+jour = "J1"
+duree_min = 30
+etapes = ["etapes/01-filtres.md"]
+droits = ["USE CATALOG formation", "ALL PRIVILEGES ON SCHEMA ${schema}"]
+
+[[controles]]
+numero = 1
+fichier = "controles/01.sql"
+
+[[negatifs]]
+script = "negatifs/01-masque-sans-filtre.sql"
+echecs = [1]
+motif = "row filter absent"

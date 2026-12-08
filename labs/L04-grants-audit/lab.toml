@@ -1,0 +1,16 @@
+id = "L04"
+titre = "Grants et trace d'audit"
+jour = "J1"
+duree_min = 45
+etapes = ["etapes/01-grants-audit.md"]
+droits = ["USE CATALOG formation", "SELECT ON SCHEMA formation.commun", "ALL PRIVILEGES ON SCHEMA ${schema}"]
+attente_ok_s = 900  # latence de system.access.audit mesurée : 5 à 7 min
+
+[[controles]]
+numero = 1
+fichier = "controles/01.sql"
+
+[[negatifs]]
+script = "negatifs/01-grant-sans-revoke.sql"
+echecs = [1]
+motif = "encore accordé"

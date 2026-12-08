@@ -1,0 +1,15 @@
+id = "L08"
+titre = "Git folder et CLI"
+jour = "J2"
+duree_min = 45
+etapes = ["etapes/01-git-cli.md"]
+droits = []
+
+[[controles]]
+numero = 1
+fichier = "controles/01.sh"
+
+[[negatifs]]
+script = "negatifs/01-git-folder-shared.sh"
+echecs = [1]
+motif = "absent de /Users"

@@ -1,0 +1,16 @@
+id = "L09"
+titre = "Bundle : validate, deploy, run, destroy"
+jour = "J2"
+duree_min = 60
+etapes = ["etapes/01-bundle.md"]
+droits = []
+attente_ok_s = 300
+
+[[controles]]
+numero = 1
+fichier = "controles/01.sh"
+
+[[negatifs]]
+script = "negatifs/01-validate-seul.sh"
+echecs = [1]
+motif = "introuvable"

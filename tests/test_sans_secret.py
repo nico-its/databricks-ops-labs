@@ -1,4 +1,4 @@
-"""Tests de sans_secret (porté de klastro-labs, plus motifs Databricks)."""
+"""Tests de sans_secret (porté d'un dépôt modèle interne, plus motifs Databricks)."""
 import sys
 import time
 from pathlib import Path
