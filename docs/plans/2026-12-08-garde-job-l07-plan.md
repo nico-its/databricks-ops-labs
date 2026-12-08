@@ -28,7 +28,7 @@
 
 ---
 
-### Tâche 1 : garde dans `_job_id`, faux workspace, doc
+### Task 1 : garde dans `_job_id`, faux workspace, doc
 
 **Fichiers :**
 - Modifier : `outils/preparer.py:183-189` (`_job_id`) ; ajouter `_formateur` juste au-dessus.
@@ -101,7 +101,7 @@ git add outils/preparer.py tests/faux_workspace.py tests/test_preparer.py docs/h
 git commit -m "fix(securite): preparer refuse un job l07 qu'il n'a pas créé (code 4)"
 ```
 
-### Tâche 2 : vérification sur le workspace réel
+### Task 2 : vérification sur le workspace réel
 
 - [ ] **Étape 1 :** lancer `python3 outils/preparer.py --session verif --config config.local.toml` deux fois. Attendu : code 0 les deux fois, avec « job l07-… déjà présent » au 2e passage (risque P1 de faux refus levé : `creator_user_name` et `userName` au même format).
 - [ ] **Étape 2 :** lancer `caffeinate -i python3 outils/lane.py labs/L07-incident`. Attendu : `VERT`.
