@@ -27,3 +27,4 @@ Reportés par la revue finale du ship (2026-12-08), à traiter avant la fusion e
 - **P2 — `supprimer_objets`** : supprime les jobs `l06/l07/l09-<slug>` par leur nom sans vérifier leur créateur ; préfixe `/Users/<email>/` comparé en respectant la casse pour les dossiers Git.
 - **P3 — `jobs submit` sans `idempotency_token`** : un délai sur la soumission laisse un run sans id (borné par `timeout_seconds`).
 - **P3 — Lab sans contrôle accepté** : `controles = []` donne une lane verte ; `--tous` sans lab rend 0. `.databricks/` absent du `.gitignore` (état local du bundle L09).
+- **P3 — Garde du dossier de formation, objets enfants** : `_verifier_dossier_ferme` lit l'ACL de `/Workspace/formation`, pas celle de chaque notebook ou contrôle. Relevé du 2026-12-08 : 0 objet ouvert sur 10 ; seul un admin peut désormais poser un droit direct. Étendre la garde aux objets importés si un cas apparaît.
