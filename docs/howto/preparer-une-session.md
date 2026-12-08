@@ -55,4 +55,5 @@ Lancez la lane sur L01 ([Lancer la lane](lancer-la-lane.md)) : elle doit rendre 
 
 - Code 7 : configuration illisible ou clé manquante ; le message nomme la clé.
 - Code 4 : droit manquant (`INSUFFICIENT_PERMISSIONS`) ; revoyez les demandes à l'admin.
+  Code 4 aussi avec `job l07-<slug> (<id>) refusé` : un job de ce nom existe mais n'a pas été créé par votre profil, ou exécute un autre notebook que le modèle. Inspectez-le (`databricks jobs get <id>`), supprimez-le s'il n'est pas le vôtre (`databricks jobs delete <id>`), puis relancez `preparer`.
 - Contrôle L04 ou L02 en retard : voir les latences dans [Lancer la lane](lancer-la-lane.md).

@@ -17,6 +17,8 @@ class FauxWorkspace:
         self.lignes_sql: dict[str, list] = {}  # fragment de SQL -> lignes renvoyées
         self.jobs_liste: list[dict] = []   # sortie de `jobs list` sans --name
         self.sans_relance: list[str] = []  # commandes passées avec relance=False
+        self.formateur = "formateur@x.fr"  # userName de `current-user me`
+        self.createurs: dict[str, str] = {}  # nom de job -> créateur
         self._n = 100
 
     def brancher(self, monkeypatch, module):
@@ -57,14 +59,24 @@ class FauxWorkspace:
             return Resultat(0, [[json.dumps({"object_id": 4242, "path": args[2]})]], "")
         if a == "jobs list":
             if "--name" in args:
-                j = self.jobs.get(args[args.index("--name") + 1])
-                return Resultat(0, [[json.dumps([{"job_id": j[0]}] if j else [])]], "")
+                nom = args[args.index("--name") + 1]
+                j = self.jobs.get(nom)
+                if not j:
+                    return Resultat(0, [["[]"]], "")
+                reglages = dict(j[1])
+                if "--expand-tasks" not in args:  # comme l'API réelle : sans le drapeau, pas de `tasks`
+                    reglages.pop("tasks", None)
+                return Resultat(0, [[json.dumps([{"job_id": j[0], "creator_user_name": self.createurs.get(
+                    nom, self.formateur), "settings": reglages}])]], "")
             return Resultat(0, [[json.dumps(self.jobs_liste)]], "")
         if a == "jobs create":
             reglages = json.loads(args[args.index("--json") + 1])
             self._n += 1
             self.jobs[reglages["name"]] = (self._n, reglages)
+            self.createurs[reglages["name"]] = self.formateur
             return Resultat(0, [[json.dumps({"job_id": self._n})]], "")
+        if a == "current-user me":
+            return Resultat(0, [[json.dumps({"userName": self.formateur})]], "")
         if a == "jobs delete":
             self.jobs = {k: v for k, v in self.jobs.items() if str(v[0]) != args[2]}
         if a == "workspace import":

@@ -180,13 +180,35 @@ def _acl(principal: str, niveau: str) -> dict:
     return {"access_control_list": [{**_principal(principal), "permission_level": niveau}]}
 
 
+def _formateur(cfg: Config) -> str:
+    """`userName` du profil formateur."""
+    return _champ(_json(cfg, "current-user", "me", "-o", "json", attendu=dict), "userName", "current-user me")
+
+
 def _job_id(cfg: Config, nom: str) -> int | None:
-    """Id du job `nom`, None s'il n'existe pas ; Echec(7) s'il y en a plusieurs (lequel garder ?)."""
-    jobs = _json(cfg, "jobs", "list", "--name", nom, "-o", "json")
+    """Id du job `nom`, None s'il n'existe pas ; Echec(7) s'il y en a plusieurs (lequel garder ?) ;
+    Echec(4) si le job n'est pas celui du formateur (créateur ou tâches)."""
+    jobs = _json(cfg, "jobs", "list", "--name", nom, "--expand-tasks", "-o", "json")
     if len(jobs) > 1:
         journal(OUTIL, f"jobs l07 en double : {len(jobs)} jobs {nom} (reinitialiser les supprime tous)")
         raise Echec(7)
-    return _champ(jobs[0], "job_id", "jobs list") if jobs else None
+    if not jobs:
+        return None
+    id_ = _champ(jobs[0], "job_id", "jobs list")
+    createur = _champ(jobs[0], "creator_user_name", "jobs list")
+    # Chemin lu dans le modèle (sans `{slug}`) : seul notebook qu'un job l07 a le droit d'exécuter.
+    modele = json.loads((RACINE / "jobs" / "l07.json").read_text(encoding="utf-8"))
+    chemin = modele["tasks"][0]["notebook_task"]["notebook_path"]
+    taches = jobs[0].get("settings", {}).get("tasks") or []
+    raisons = []
+    if createur != _formateur(cfg):
+        raisons.append("créateur")
+    if not taches or any(t.get("notebook_task", {}).get("notebook_path") != chemin for t in taches):
+        raisons.append("tâches")
+    if raisons:
+        journal(OUTIL, f"job {nom} ({id_}) refusé : {', '.join(raisons)}, créateur {createur}")
+        raise Echec(4)
+    return id_
 
 
 def _job_l07(cfg: Config, email: str) -> None:

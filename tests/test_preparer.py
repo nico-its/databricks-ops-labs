@@ -400,3 +400,78 @@ def test_instructions_aux_guillemets_equilibres():
 def test_controles_l07_quotent_le_schema():
     texte = (preparer.RACINE.parent / "labs" / "L07-incident" / "controles" / "01.py").read_text()
     assert "formation.{s}." not in texte and "formation.`{s}`." in texte
+
+
+def _job_etranger(ws, createur=None, taches=None):
+    """Place un job `l07-x` (id 900) ; par défaut la tâche du modèle, créé par le formateur."""
+    if taches is None:
+        taches = [{"task_key": "ingestion",
+                   "notebook_task": {"notebook_path": "/Workspace/formation/notebooks/l07_ingestion"}}]
+    ws.jobs["l07-x"] = (900, {"name": "l07-x", "tasks": taches})
+    ws.createurs["l07-x"] = createur or ws.formateur
+
+
+def _sans_ecriture_sur_900(ws):
+    return not [a for a in ws.appels
+                if a.startswith(("jobs update", "permissions update jobs 900", "jobs create"))]
+
+
+_TACHE_MODELE = {"task_key": "ingestion",
+                 "notebook_task": {"notebook_path": "/Workspace/formation/notebooks/l07_ingestion"}}
+_TACHE_ETRANGERE = {"task_key": "t", "notebook_task": {"notebook_path": "/Users/a@x.fr/x"}}
+
+
+def test_job_l07_createur_etranger_refuse(ws, capsys):
+    _job_etranger(ws, createur="a@x.fr")
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 4
+    assert _sans_ecriture_sur_900(ws)
+    err = capsys.readouterr().err
+    assert "job l07-x (900) refusé : créateur" in err and "a@x.fr" in err
+
+
+def test_job_l07_notebook_etranger_refuse(ws, capsys):
+    _job_etranger(ws, taches=[_TACHE_ETRANGERE])
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 4
+    assert _sans_ecriture_sur_900(ws)
+    assert "refusé : tâches" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("taches", [
+    [],
+    [_TACHE_MODELE, _TACHE_ETRANGERE],
+    [{"task_key": "t", "spark_python_task": {"python_file": "/x.py"}}],
+], ids=["sans_tache", "tache_en_plus", "sans_notebook"])
+def test_job_l07_taches_non_conformes_refusees(ws, taches):
+    _job_etranger(ws, taches=taches)
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 4
+    assert _sans_ecriture_sur_900(ws)
+
+
+def test_job_l07_legitime_avec_cles_par_defaut_accepte(ws):
+    # Clés ajoutées par l'API (constat 2026-12-08) : pas de faux refus.
+    _job_etranger(ws, taches=[{"task_key": "ingestion", "disabled": False, "run_if": "ALL_SUCCESS",
+                               "timeout_seconds": 0, "email_notifications": {},
+                               "notebook_task": {"notebook_path": "/Workspace/formation/notebooks/l07_ingestion",
+                                                 "source": "WORKSPACE"}}])
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 0
+    assert any(a.startswith("permissions update jobs 900") for a in ws.appels)
+
+
+def test_job_l07_delai_puis_job_etranger_refuse(ws, monkeypatch):
+    # `jobs create` en délai ; la relecture trouve un job créé par a@x.fr.
+    orig = ws.cmd
+
+    def cmd(profil, args, delai=180, relance=True):
+        if args[:2] == ["jobs", "create"]:
+            _job_etranger(ws, createur="a@x.fr")
+            return Resultat(3, [], "délai")
+        return orig(profil, args, delai, relance)
+    monkeypatch.setattr(preparer, "executer_cmd", cmd)
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 4
+    assert not [a for a in ws.appels if a.startswith("permissions update jobs 900")]
+
+
+def test_job_l07_formateur_illisible(ws, monkeypatch):
+    _job_etranger(ws)
+    _remplacer(ws, monkeypatch, "current-user me", Resultat(0, [["{}"]], ""))
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 7
