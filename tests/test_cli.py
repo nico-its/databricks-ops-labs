@@ -78,11 +78,34 @@ def test_executer_sql_dependance(scenario, classe):
 
 
 def test_executer_sql_relance_une_fois_sur_delai(scenario):
-    scenario([{"args_contient": "sql/statements", "dort": 3}, _sql("SUCCEEDED")])
+    # Délai pendant le sondage (statement_id connu, annulé) : une relance.
+    lent = {"args_contient": "statements/s1", "dort": 3}
+    scenario([_sql("PENDING"), lent, {"args_contient": "statements/s1/cancel"}, _sql("SUCCEEDED")])
     assert cli.executer_sql("p", "wh", "select 1", delai=0.3).code == 0
     cli._version_ok = False
-    scenario([{"args_contient": "sql/statements", "dort": 3}] * 2)
+    scenario([_sql("PENDING"), lent, {"args_contient": "statements/s1/cancel"}] * 2)
     assert cli.executer_sql("p", "wh", "select 1", delai=0.3).code == 3
+
+
+def test_executer_sql_delai_du_post_sans_relance(scenario, tmp_path):
+    scenario([{"args_contient": "sql/statements", "dort": 3}, _sql("SUCCEEDED")])
+    assert cli.executer_sql("p", "wh", "select 1", delai=0.3).code == 3
+    posts = [l for l in (tmp_path / "appels.log").read_text().splitlines() if "api post" in l]
+    assert len(posts) == 1
+
+
+def test_executer_sql_erreur_cli_au_sondage_annule(scenario, tmp_path):
+    scenario([_sql("PENDING"), {"args_contient": "api get", "code": 1, "stdout": "Error: boom"},
+              {"args_contient": "statements/s1/cancel"}])
+    assert cli.executer_sql("p", "wh", "select 1").code == 1
+    assert _appels(tmp_path) == []  # cancel consommé
+
+
+def test_executer_sql_sondage_inattendu_annule(scenario, tmp_path):
+    scenario([_sql("PENDING"), {"args_contient": "api get", "stdout": "pas du json"},
+              {"args_contient": "statements/s1/cancel"}])
+    assert cli.executer_sql("p", "wh", "select 1").code == 7
+    assert _appels(tmp_path) == []
 
 
 def test_erreur_cli_filtree(scenario, capsys):
@@ -291,3 +314,34 @@ def test_notebook_state_mal_forme_code_7(scenario):
               {"args_contient": "get-run ", "stdout": '{"state": "TERMINATED"}'}])
     r = cli.executer_notebook("p", "/n", {})
     assert r.code == 7 and "state" in r.message
+
+
+def test_notebook_corps_submit_porte_timeout_seconds(scenario, tmp_path):
+    scenario([{"args_contient": "submit", "stdout": '{"run_id": 7}'}, _run("TERMINATED", "FAILED")])
+    cli.executer_notebook("p", "/n", {}, delai=123)
+    submit = next(l for l in (tmp_path / "appels.log").read_text().splitlines() if "submit" in l)
+    assert json.loads(submit.split("--json ", 1)[1].rsplit(" -p ", 1)[0])["tasks"][0]["timeout_seconds"] == 123
+
+
+def test_notebook_erreur_cli_au_get_run_annule(scenario, tmp_path):
+    scenario([{"args_contient": "submit", "stdout": '{"run_id": 7}'},
+              {"args_contient": "get-run ", "code": 1, "stdout": "Error: boom"},
+              {"args_contient": "cancel-run 7"}])
+    assert cli.executer_notebook("p", "/n", {}).code == 1
+    assert _appels(tmp_path) == []
+
+
+def test_notebook_etat_malforme_annule(scenario, tmp_path):
+    scenario([{"args_contient": "submit", "stdout": '{"run_id": 7}'},
+              {"args_contient": "get-run ", "stdout": '{"state": 3}'},
+              {"args_contient": "cancel-run 7"}])
+    assert cli.executer_notebook("p", "/n", {}).code == 7
+    assert _appels(tmp_path) == []
+
+
+def test_notebook_get_run_output_en_echec_sans_annulation(scenario, tmp_path):
+    scenario([{"args_contient": "submit", "stdout": '{"run_id": 7}'}, _run("TERMINATED", "SUCCESS"),
+              {"args_contient": "get-run-output 42", "code": 1, "stdout": "Error: boom"},
+              {"args_contient": "cancel-run 7"}])
+    assert cli.executer_notebook("p", "/n", {}).code == 1
+    assert len(_appels(tmp_path)) == 1  # cancel-run non consommé

@@ -183,7 +183,12 @@ def _statut(r: dict) -> dict:
 def _statement(profil: str, warehouse_id: str, sql: str, delai: float) -> Resultat:
     fin = time.time() + delai
     corps = json.dumps({"warehouse_id": warehouse_id, "statement": sql, "wait_timeout": "50s"})
-    r = _json(["api", "post", "/api/2.0/sql/statements", "--json", corps], profil, delai)
+    try:
+        r = _json(["api", "post", "/api/2.0/sql/statements", "--json", corps], profil, delai)
+    except _Delai:
+        # Pas de statement_id : rien à annuler, et une relance pourrait exécuter deux fois le SQL.
+        journal(OUTIL, "délai SQL dépassé sur la soumission, pas de relance")
+        return _fin(3, f"délai de {delai} s dépassé à la soumission SQL")
     id_ = _cle(r, "statement_id")
     try:
         while _statut(r).get("state") in ("PENDING", "RUNNING"):
@@ -193,6 +198,10 @@ def _statement(profil: str, warehouse_id: str, sql: str, delai: float) -> Result
             r = _json(["api", "get", f"/api/2.0/sql/statements/{id_}"], profil, max(fin - time.time(), 1))
     except _Delai:
         # Sans annulation, la relance laisserait tourner deux fois la même requête sur l'entrepôt.
+        _annuler(profil, f"statement {id_}", ["api", "post", f"/api/2.0/sql/statements/{id_}/cancel"])
+        raise
+    except (_Inattendu, ValueError):
+        # Même raison : ne pas laisser la requête tourner sur l'entrepôt.
         _annuler(profil, f"statement {id_}", ["api", "post", f"/api/2.0/sql/statements/{id_}/cancel"])
         raise
     statut = _statut(r)
@@ -238,6 +247,12 @@ def _annuler(profil: str, quoi: str, args: list[str]) -> None:
         journal(OUTIL, f"annulation du {quoi} échouée: {type(e).__name__}")
 
 
+def _annuler_run(profil: str, run_id, fini: bool) -> None:
+    """Annule le run soumis, sauf si aucun run n'existe ou si son état terminal a été vu."""
+    if run_id is not None and not fini:
+        _annuler(profil, f"run {run_id}", ["jobs", "cancel-run", str(run_id)])
+
+
 def executer_notebook(profil: str, chemin_workspace: str, parametres: dict[str, str],
                       delai: int = 600) -> Resultat:
     """Soumet un run serverless du notebook, attend l'état terminal ; `lignes == [[sortie]]`.
@@ -248,8 +263,10 @@ def executer_notebook(profil: str, chemin_workspace: str, parametres: dict[str, 
         return echec
     fin = time.time() + delai
     corps = json.dumps({"run_name": "labs-outils", "tasks": [{"task_key": "c", "notebook_task": {
-        "notebook_path": chemin_workspace, "base_parameters": parametres}}]})
+        "notebook_path": chemin_workspace, "base_parameters": parametres},
+        "timeout_seconds": delai}]})
     run_id = None
+    fini = False  # état terminal vu : plus rien à annuler
     try:
         run_id = _cle(_json(["jobs", "submit", "--no-wait", "-o", "json", "--json", corps], profil, 60),
                       "run_id")
@@ -259,6 +276,7 @@ def executer_notebook(profil: str, chemin_workspace: str, parametres: dict[str, 
             if not isinstance(etat, dict):
                 raise _Inattendu("'state' n'est pas un objet")
             if etat.get("life_cycle_state") in {"TERMINATED"} | ETATS_ECHEC:
+                fini = True
                 break
             if time.time() >= fin:
                 _annuler(profil, f"run {run_id}", ["jobs", "cancel-run", str(run_id)])
@@ -276,11 +294,12 @@ def executer_notebook(profil: str, chemin_workspace: str, parametres: dict[str, 
             raise _Inattendu("'notebook_output' n'est pas un objet")
         return Resultat(0, [[res.get("result", "")]], "")
     except _Delai:
-        if run_id is not None:
-            _annuler(profil, f"run {run_id}", ["jobs", "cancel-run", str(run_id)])
+        _annuler_run(profil, run_id, fini)
         return _fin(3, "délai dépassé pendant l'appel CLI")
     except _Inattendu as e:
+        _annuler_run(profil, run_id, fini)
         return _inattendu(e)
     except ValueError as e:
+        _annuler_run(profil, run_id, fini)
         texte = str(e)
         return _fin(_classer_texte(texte), texte)
