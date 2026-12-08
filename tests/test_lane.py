@@ -37,6 +37,7 @@ class FauxLane:
         self.interrompre_negatif = False
         self.system_code = 4          # code rendu par la requête system.* (0 = elle réussit)
         self.echec_reinit_a = 0       # numéro de l'appel de remise à neuf qui échoue (code 5)
+        self.system_msg = "[INSUFFICIENT_PERMISSIONS] User does not have USE SCHEMA on Schema 'system.access'"
         self.profils: list[tuple[str, str]] = []
         self.notebooks: list[tuple[str, str, dict]] = []
 
@@ -60,7 +61,7 @@ class FauxLane:
     def sql(self, profil, warehouse_id, sql, delai=180):
         self.appels.append("sql: " + sql)
         if "system.access.audit" in sql:
-            return Resultat(0 if self.system_ok else self.system_code, [["1"]] if self.system_ok else [], "x")
+            return Resultat(0 if self.system_ok else self.system_code, [["1"]] if self.system_ok else [], self.system_msg)
         if "resultat" in sql:  # contrôle
             if self.plante_vierge and not self.etat:
                 return Resultat(5, [], "TABLE_OR_VIEW_NOT_FOUND")
@@ -413,6 +414,14 @@ def test_garde_system_passe_seulement_sur_code_4(ws, code):
     ws.system_code = code
     v = lane.prouver_lab(charger_lab(MINI), CFG)
     assert v.code == code and "garde system" in json.dumps(v.etapes, ensure_ascii=False)
+    assert not any("resultat" in a for a in _sql_appels(ws))
+
+
+def test_garde_system_refus_warehouse_arrete(ws):
+    ws.system_code = 4
+    ws.system_msg = "PERMISSION_DENIED: User does not have CAN_USE on warehouse wh"
+    v = lane.prouver_lab(charger_lab(MINI), CFG)
+    assert v.code == 4 and "garde system : refus d'accès inattendu" in json.dumps(v.etapes, ensure_ascii=False)
     assert not any("resultat" in a for a in _sql_appels(ws))
 
 

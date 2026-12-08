@@ -99,9 +99,13 @@ def _garde(cfg: Config) -> None:
         raise _Arret(4, "le profil WU n'est pas email_wu : remise à neuf refusée")
     if any(isinstance(g, dict) and g.get("display") == "admins" for g in groupes):
         raise _Arret(4, "profil WU admin : faux vert possible")
-    code = executer_sql(cfg.profil_wu, cfg.warehouse_id, "SELECT 1 FROM system.access.audit LIMIT 1").code
+    r = executer_sql(cfg.profil_wu, cfg.warehouse_id, "SELECT 1 FROM system.access.audit LIMIT 1")
+    code, message = r.code, r.message
     if code == 0:
         raise _Arret(4, "WU lit system.* : droits trop larges")
+    # Un refus d'accès au warehouse (CAN_USE) donne aussi le code 4 : seule la classe SQL prouve le refus system.*.
+    if code == 4 and not message.startswith("[INSUFFICIENT_PERMISSIONS]"):
+        raise _Arret(4, f"garde system : refus d'accès inattendu (warehouse ? CAN_USE) : {sans_secret(message)}")
     if code != 4:
         raise _Arret(code, f"garde system : réponse inattendue (code {code})")
 
