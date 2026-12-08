@@ -37,7 +37,7 @@ Code de sortie 0 = tout vert. Sinon le premier code non nul est renvoyé.
 |---|---|
 | 1 | contrôle ou négatif rouge (« négatif rouge pour une autre raison » : le contrôle échoue, mais pas pour le motif attendu) |
 | 3 | délai dépassé : le run notebook ou l'instruction SQL en cours est annulé côté Databricks, sans relance de la soumission SQL |
-| 4 | droit refusé, ou garde de sécurité : WU admin, WU qui lit `system.*`, profil WU qui n'est pas `email_wu`, ou `email_wu` présent parmi les apprenants |
+| 4 | droit refusé, ou garde de sécurité : WU admin, WU qui lit `system.*`, profil WU qui n'est pas `email_wu`, ou `email_wu` présent parmi les apprenants. Avec `garde system : refus d'accès inattendu (warehouse ? CAN_USE)` : la lecture de `system.access.audit` a été refusée pour une autre raison que `[INSUFFICIENT_PERMISSIONS]`, souvent le WU sans `CAN_USE` sur le warehouse |
 | 5 | dépendance absente : table ou schéma introuvable, CLI `databricks` absente ou trop ancienne |
 | 7 | configuration ou format de lab invalide, réponse inattendue de la CLI, ou plantage de l'outillage |
 
