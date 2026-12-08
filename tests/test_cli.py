@@ -248,14 +248,62 @@ def cli_bloquee(tmp_path, monkeypatch):
     return tmp_path / "pid"
 
 
+def _mort(pid: int, delai: float = 5.0) -> bool:
+    """Vrai si `pid` est mort ou zombie (tué, pas encore réclamé par son parent) avant `delai` s."""
+    fin = time.time() + delai
+    while True:
+        try:
+            os.kill(pid, 0)
+            with open(f"/proc/{pid}/stat") as f:
+                # comm peut contenir espaces et ')' : l'état suit la dernière ')'
+                if f.read().rpartition(")")[2].split()[0] == "Z":
+                    return True
+        except ProcessLookupError:
+            return True
+        except OSError:  # pas de /proc (macOS) ou disparu entre-temps
+            pass
+        if time.time() >= fin:
+            return False
+        time.sleep(0.05)
+
+
+def _dormeur():
+    return subprocess.Popen(["sleep", "30"])
+
+
+def test_mort_faux_pour_un_processus_vivant():
+    p = _dormeur()
+    try:
+        assert not _mort(p.pid, 0.3)
+    finally:
+        p.kill()
+        p.wait()
+
+
+def test_mort_vrai_apres_kill():
+    p = _dormeur()
+    p.kill()
+    p.wait()
+    assert _mort(p.pid, 1)
+
+
+@pytest.mark.skipif(not os.path.exists("/proc/self/stat"), reason="pas de /proc")
+def test_mort_vrai_pour_un_zombie():
+    p = _dormeur()
+    p.kill()  # pas de wait : zombie
+    try:
+        assert _mort(p.pid, 1)
+    finally:
+        p.wait()
+
+
 @pytest.mark.parametrize("appel", [lambda: cli.executer_cmd("p", ["x"], delai=1),
                                    lambda: cli.executer_sql("p", "wh", "select 1", delai=1)])
 def test_delai_dur_en_temps_mur_groupe_tue(cli_bloquee, appel):
     debut = time.time()
     assert appel().code == 3
     assert time.time() - debut < 2 * 1 + 5  # deux essais de 1 s, plus la marge
-    with pytest.raises(ProcessLookupError):
-        os.kill(int(cli_bloquee.read_text()), 0)  # petit-enfant tué avec le groupe
+    assert _mort(int(cli_bloquee.read_text()))  # petit-enfant tué avec le groupe
 
 
 def test_sql_delai_annule_le_statement(monkeypatch):
