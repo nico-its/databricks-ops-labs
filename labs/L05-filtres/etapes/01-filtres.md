@@ -2,14 +2,12 @@
 
 Objectif : restreindre les lignes visibles d'une table et masquer une colonne, avec des fonctions du metastore.
 
-Votre schéma est `formation.<votre_schéma>` : le nom est votre identifiant, obtenu par
-`SELECT regexp_replace(lower(split(current_user(), '@')[0]), '[^a-z0-9]', '_')`. Remplacez
-`<votre_schéma>` dans les requêtes ci-dessous (entre accents graves s'il commence par un chiffre).
+Votre identifiant est `<slug>` : dans votre notebook, il est déjà en place dans les requêtes. Sur GitHub, la page apprenant dit comment le trouver.
 
-1. Dans **SQL Editor**, créez la table `clients` (données fictives, domaine `exemple.fr`) :
+1. Dans le notebook, créez la table `clients` (données fictives, domaine `exemple.fr`) :
 
    ```sql
-   CREATE OR REPLACE TABLE formation.<votre_schéma>.clients AS
+   CREATE OR REPLACE TABLE formation.`<slug>`.clients AS
      SELECT * FROM VALUES
        (1, 'alice@exemple.fr', 'nord'), (2, 'bruno@exemple.fr', 'sud'),
        (3, 'chloe@exemple.fr', 'nord'), (4, 'denis@exemple.fr', 'ouest')
@@ -20,23 +18,26 @@ Votre schéma est `formation.<votre_schéma>` : le nom est votre identifiant, ob
    pour tout le monde sauf les membres du groupe `admins` :
 
    ```sql
-   CREATE OR REPLACE FUNCTION formation.<votre_schéma>.f_region(region STRING)
-     RETURN region = 'nord' OR is_account_group_member('admins');
-   CREATE OR REPLACE FUNCTION formation.<votre_schéma>.m_email(email STRING)
+   -- À compléter : f_region rend vrai pour les lignes `nord`, ou pour un membre du groupe `admins`
+   CREATE OR REPLACE FUNCTION formation.`<slug>`.f_region(region STRING)
+     RETURN <à compléter>;
+   CREATE OR REPLACE FUNCTION formation.`<slug>`.m_email(email STRING)
      RETURN CASE WHEN is_account_group_member('admins') THEN email ELSE '***' END;
    ```
 
 3. Attachez-les à la table :
 
    ```sql
-   ALTER TABLE formation.<votre_schéma>.clients SET ROW FILTER formation.<votre_schéma>.f_region ON (region);
-   ALTER TABLE formation.<votre_schéma>.clients ALTER COLUMN email SET MASK formation.<votre_schéma>.m_email;
+   ALTER TABLE formation.`<slug>`.clients SET ROW FILTER formation.`<slug>`.f_region ON (region);
+   ALTER TABLE formation.`<slug>`.clients ALTER COLUMN email SET MASK formation.`<slug>`.m_email;
    ```
 
-4. Lisez `SELECT * FROM formation.<votre_schéma>.clients` : vous voyez seulement les lignes
+4. Lisez `SELECT * FROM formation.`<slug>`.clients` : vous voyez seulement les lignes
    `nord`, e-mail masqué (`***`). Dans **Catalog**, ouvrez `clients` : le filtre et le masque
    apparaissent dans **Overview**.
 
+Piège : un compte admin voit tout. Faites ce lab avec votre compte apprenant.
+
 Un masque sans filtre de lignes ne suffit pas : le contrôle exige les deux.
 
-Contrôle : exécutez `controles/01.sql` dans le SQL Editor. Résultat attendu : `OK`.
+Contrôle : exécutez la dernière cellule du notebook (sur GitHub : `controles/01.sql`). Résultat attendu : `OK`.

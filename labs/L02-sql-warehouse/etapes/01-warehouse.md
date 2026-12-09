@@ -7,7 +7,7 @@ Objectif : lancer une requête sur un SQL warehouse et la retrouver dans l'histo
 2. Ouvrez **SQL Editor** et sélectionnez ce warehouse.
 3. Exécutez la requête suivante :
 
-   ```sql
+   ```sql editeur
    SHOW SCHEMAS IN formation
    ```
 
@@ -18,7 +18,7 @@ Objectif : lancer une requête sur un SQL warehouse et la retrouver dans l'histo
 
 Note : le texte de vos requêtes est masqué dans l'historique système ; le contrôle reconnaît donc la requête par son type (`SHOW`) et non par un commentaire. Toute commande `SHOW` lancée sur le warehouse convient.
 
-L'historique peut avoir quelques minutes de retard. Si le contrôle répond `KO`, attendez
+L'historique peut avoir jusqu'à 15 min de retard. Si le contrôle répond `KO`, attendez
 puis relancez-le.
 
-Contrôle : exécutez `controles/01.sql` dans le SQL Editor. Résultat attendu : `OK`.
+Contrôle : exécutez la dernière cellule du notebook (sur GitHub : `controles/01.sql`). Résultat attendu : `OK`.

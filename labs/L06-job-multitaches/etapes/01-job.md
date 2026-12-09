@@ -2,8 +2,7 @@
 
 Objectif : construire un job de deux tâches chaînées, avec relances, alerte et planification en pause.
 
-Votre identifiant est le nom de votre schéma, obtenu par
-`SELECT regexp_replace(lower(split(current_user(), '@')[0]), '[^a-z0-9]', '_')`. Notez-le : `<slug>`.
+Votre identifiant est `<slug>` : dans votre notebook, il est déjà en place dans les requêtes. Sur GitHub, la page apprenant dit comment le trouver.
 
 1. Dans **Jobs & Pipelines**, cliquez **Create** puis **Job**. Nommez le job `l06-<slug>`.
 
@@ -24,5 +23,4 @@ Votre identifiant est le nom de votre schéma, obtenu par
 6. Cliquez **Run now**. Dans l'onglet **Runs**, ouvrez le run : les deux tâches passent au vert,
    `charger` après `extraire`.
 
-Contrôle : ouvrez le notebook `/Workspace/formation/controles/L06/01` (lecture seule) et lancez-le
-en serverless (**Run all**). Résultat attendu : `OK`.
+Contrôle : exécutez la dernière cellule du notebook (sur GitHub : `controles/01.py`). Résultat attendu : `OK`.
