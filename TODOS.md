@@ -33,3 +33,4 @@ Reportés par la spec des notebooks apprenant (2026-12-09) :
 
 - **Notebook non rafraîchi après correction d'étape** : un apprenant déjà servi garde l'ancienne version jusqu'à `--reinitialiser`. Ajouter une option `--rafraichir` quand une correction en cours de session devient fréquente.
 - **Cellules pré-remplies non prouvées par la lane** : la lane joue les contrôles du dépôt, pas le notebook ; une coquille dans une cellule passe la lane. À traiter quand la lane saura jouer un notebook comme corrigé (phase 2).
+- **Home d'un apprenant jamais connecté** : `workspace mkdirs /Users/<email>/formation` peut créer le Home au nom de l'admin (revue sécurité du 2026-12-09, B1). Non vérifié : la configuration réelle ne compte que le WU. Vérifier à la première session avec un vrai apprenant ; si le Home est créé, refuser (code 4) un Home absent au lieu de le créer.
