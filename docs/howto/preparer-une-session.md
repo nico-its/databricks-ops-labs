@@ -62,5 +62,5 @@ Lancez la lane sur L01 ([Lancer la lane](lancer-la-lane.md)) : elle doit rendre 
 - Code 4 : droit manquant (`INSUFFICIENT_PERMISSIONS`) ; revoyez les demandes à l'admin.
   Code 4 aussi avec `dossier /Workspace/formation ouvert` : un principal autre que le groupe `admins` a plus que `CAN_READ` sur le dossier (souvent hérité de la racine). Appliquez la commande de restriction de la racine citée dans le message (voir les prérequis), puis relancez `preparer`.
   Code 4 aussi avec `job l07-<slug> (<id>) refusé` : un job de ce nom existe mais n'a pas été créé par votre profil, ou exécute un autre notebook que le modèle. Inspectez-le (`databricks jobs get <id>`), supprimez-le s'il n'est pas le vôtre (`databricks jobs delete <id>`), puis relancez `preparer`.
-- Code 7 avec `étape illisible (Lxx) : …` : une étape du lab est mal formée (voir [Format d'un lab](../reference/format-lab.md)) ; aucun notebook de l'apprenant en cours n'est importé.
+- Code 7 avec `étape illisible (Lxx) : …` : une étape du lab est mal formée ou n'est pas encodée en UTF-8 (voir [Format d'un lab](../reference/format-lab.md)) ; aucun notebook de l'apprenant en cours n'est importé.
 - Contrôle L04 ou L02 en retard : voir les latences dans [Lancer la lane](lancer-la-lane.md).

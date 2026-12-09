@@ -62,7 +62,7 @@ Résultat attendu d'un contrôle : une valeur qui commence exactement par `OK`, 
 - La phrase « Contrôle : … » reste de préférence la dernière ligne de l'étape, pour la lecture sur GitHub.
 - Pas de balises HTML, de commentaires spéciaux ni de front-matter dans les étapes.
 
-Une étape illisible lève `ErreurFormat` (« étape illisible (Lxx) : … », code 7).
+Une étape illisible lève `ErreurFormat` (« étape illisible (Lxx) : … », code 7). Les étapes sont lues en UTF-8 : un fichier dans un autre encodage est aussi une étape illisible.
 
 ## Variables
 
