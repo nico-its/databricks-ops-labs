@@ -43,7 +43,9 @@ Votre identifiant est `<slug>` : dans votre notebook, il est déjà en place dan
 Le journal d'audit système est alimenté avec du retard : environ 5 à 10 min, jusqu'à 15 min.
 Attendez ce délai avant de lancer le contrôle ; si la requête de l'étape 4 ne rend pas encore
 les deux changements (GRANT puis REVOKE), relancez-la plus tard. Ne relancez pas l'étape 1
-après le GRANT : cela recrée la table et efface la preuve.
+après le GRANT : cela recrée la table et efface la preuve. Après la première passe, relancez
+la cellule voulue, pas Run all (il recrée `clients`). La table `clients` est aussi celle de L05 :
+faites L04 avant L05 et ne rejouez pas L04 après L05.
 
 Contrôle : exécutez la dernière cellule du notebook (sur GitHub : `controles/01.sql`). Résultat
 attendu : `OK`. Si vous obtenez `KO : audit non visible (latence), relancer plus tard`, le droit est bien retiré :

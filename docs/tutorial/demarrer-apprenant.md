@@ -12,7 +12,7 @@ Votre dossier `formation` est supprimé en fin de session : copiez ce que vous v
 
 ## Trouver votre identifiant (`<slug>`)
 
-Dans un notebook, votre identifiant est déjà en place dans les requêtes ; il figure aussi en tête de chaque notebook. Hors notebook, lancez :
+Dans un notebook, votre identifiant est déjà en place dans les requêtes. Hors notebook, lancez :
 
 ```sql
 SELECT regexp_replace(lower(split(current_user(), '@')[0]), '[^a-z0-9]', '_')
@@ -31,9 +31,10 @@ L08 et L09 se jouent au terminal : la requête sort des étapes, pas du parcours
 ## Dérouler un notebook
 
 - Avant le premier Run, rattachez le notebook à un calcul : en haut du notebook, cliquez **Connect** et choisissez **Serverless**.
-- **Run all** exécute toutes les cellules dans l'ordre.
+- **Run all** exécute toutes les cellules dans l'ordre, pour la première passe seulement. Ensuite, relancez la cellule voulue, pas Run all : Run all recrée la table `clients` et, en L04, relance la fenêtre d'audit.
+- L04 et L05 partagent la table `clients` : faites L04 avant L05, et ne rejouez pas L04 après L05.
 - Une cellule « à compléter » contient `<à compléter>` : elle s'arrête en erreur. Complétez-la, puis relancez-la. En L05, cette cellule crée aussi `m_email`.
-- La dernière cellule est le contrôle. Elle affiche `OK` si le lab est réussi, ou `KO : …` avec la raison.
+- La dernière cellule est le contrôle, sauf en L08 et L09 : leur contrôle se lance au terminal, le notebook n'a pas de cellule de contrôle. Ailleurs, elle affiche `OK` si le lab est réussi, ou `KO : …` avec la raison.
 - Run all rend `KO` sur L02, L06 et L07 tant que les gestes dans l'interface (SQL Editor, Jobs) ne sont pas faits : c'est normal. Faites ces gestes, puis relancez la dernière cellule.
 - Les dossiers `corriges/` et `negatifs/` du dépôt sont réservés au formateur.
 
