@@ -563,3 +563,63 @@ def test_dossier_principal_nomme_admins_non_exempte(ws, cle):
     ws.acl_dossier = _acl(_USERS_LECTURE, _ADMINS, (cle, "admins", [("CAN_MANAGE", False)]))
     assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 4
     assert _sans_import(ws)
+
+
+def test_preparer_depose_cahiers(ws, capsys):
+    assert preparer.preparer(_cfg(["a.b@x.fr"]), "s") == 0
+    imp = [a for a in ws.appels if a.startswith("workspace import /Users/a.b@x.fr/formation/L")]
+    assert len(imp) == 10 and all("--language SQL" in a for a in imp)
+    assert not [a for a in ws.appels if a.startswith("workspace import /Users/") and "--overwrite" in a]
+    perm = [a for a in ws.appels if a.startswith("permissions update directories 5151")]
+    assert perm and '"user_name": "a.b@x.fr"' in perm[0] and '"CAN_MANAGE"' in perm[0]
+    _ordre(ws.appels, "permissions update directories 5151", "workspace import /Users/")
+    assert "notebook L01-visite de a_b créé" in capsys.readouterr().err
+
+
+def test_cahier_deja_present_garde(ws, capsys):
+    cfg = _cfg(["x@x.fr"])
+    assert preparer.preparer(cfg, "s") == 0
+    capsys.readouterr()
+    assert preparer.preparer(cfg, "s") == 0
+    assert "notebook L01-visite de x déjà présent (gardé)" in capsys.readouterr().err
+
+
+def test_import_cahier_echec(ws, monkeypatch):
+    _remplacer(ws, monkeypatch, "workspace import /Users/x@x.fr/formation/L01", Resultat(4, [], "PERMISSION_DENIED"))
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 4
+
+
+def test_etape_illisible_aucun_import(ws, monkeypatch):
+    def generer(lab, dossier, s):
+        raise preparer.ErreurFormat(f"étape illisible ({lab.id}) : test")
+    monkeypatch.setattr(preparer, "generer", generer)
+    assert preparer.preparer(_cfg(["x@x.fr"]), "s") == 7
+    assert not [a for a in ws.appels if a.startswith("workspace import /Users/")]
+
+
+def test_reinitialiser_recree_cahiers(ws, capsys):
+    cfg = _cfg(["x@x.fr"])
+    preparer.preparer(cfg, "s")
+    ws.appels.clear()
+    capsys.readouterr()
+    assert preparer.reinitialiser(cfg, "x@x.fr") == 0
+    _ordre(ws.appels, "workspace delete /Users/x@x.fr/formation --recursive", "workspace import /Users/x@x.fr/formation/")
+    err = capsys.readouterr().err
+    assert "dossier formation de x supprimé" in err and "notebook L01-visite de x créé" in err
+
+
+def test_suppression_cahiers_absents(ws, monkeypatch, capsys):
+    cfg = _cfg(["x@x.fr"])
+    _remplacer(ws, monkeypatch, "workspace delete /Users/x@x.fr/formation ", Resultat(1, [], "RESOURCE_DOES_NOT_EXIST"))
+    assert preparer.reinitialiser(cfg, "x@x.fr") == 0
+    assert "dossier formation de x absent" in capsys.readouterr().err
+
+
+def test_suppression_cahiers_echec(ws, monkeypatch):
+    _remplacer(ws, monkeypatch, "workspace delete /Users/x@x.fr/formation ", Resultat(4, [], "PERMISSION_DENIED"))
+    assert preparer.reinitialiser(_cfg(["x@x.fr"]), "x@x.fr") == 4
+
+
+def test_supprimer_un_seul_drop_schema(ws):
+    preparer.supprimer_objets(_cfg(["x@x.fr"]), "x@x.fr")
+    assert sum("DROP SCHEMA" in a for a in ws.appels) == 1

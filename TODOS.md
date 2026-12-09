@@ -28,3 +28,8 @@ Reportés par la revue finale du ship (2026-12-08), à traiter avant la fusion e
 - **P3 — `jobs submit` sans `idempotency_token`** : un délai sur la soumission laisse un run sans id (borné par `timeout_seconds`).
 - **P3 — Lab sans contrôle accepté** : `controles = []` donne une lane verte ; `--tous` sans lab rend 0. `.databricks/` absent du `.gitignore` (état local du bundle L09).
 - **P3 — Garde du dossier de formation, objets enfants** : `_verifier_dossier_ferme` lit l'ACL de `/Workspace/formation`, pas celle de chaque notebook ou contrôle. Relevé du 2026-12-08 : 0 objet ouvert sur 10 ; seul un admin peut désormais poser un droit direct. Étendre la garde aux objets importés si un cas apparaît.
+
+Reportés par la spec des notebooks apprenant (2026-12-09) :
+
+- **Notebook non rafraîchi après correction d'étape** : un apprenant déjà servi garde l'ancienne version jusqu'à `--reinitialiser`. Ajouter une option `--rafraichir` quand une correction en cours de session devient fréquente.
+- **Cellules pré-remplies non prouvées par la lane** : la lane joue les contrôles du dépôt, pas le notebook ; une coquille dans une cellule passe la lane. À traiter quand la lane saura jouer un notebook comme corrigé (phase 2).

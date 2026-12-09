@@ -5,8 +5,10 @@ import json
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
+from cahier import generer
 from cli import Resultat, executer_cmd, executer_sql
 from config import Config, ErreurFormat, charger_config
 from identite import slug
@@ -22,7 +24,8 @@ ACL_DOSSIER = {"access_control_list": [{"group_name": "users", "permission_level
                                        {"group_name": "admins", "permission_level": "CAN_MANAGE"}]}
 LIGNES_L11 = 20_000_000
 # Objets d'un apprenant, dans l'ordre de suppression ; nettoyer.py réutilise cette liste.
-OBJETS_APPRENANT = (("job", "l06"), ("job", "l07"), ("job", "l09"), ("depot_git", ""), ("schema", ""))
+OBJETS_APPRENANT = (("job", "l06"), ("job", "l07"), ("job", "l09"), ("depot_git", ""), ("dossier", "formation"),
+                    ("schema", ""))
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 SLUGS_RESERVES = {"commun", "default", "information_schema"}
 _PRINCIPAL = re.compile(r"[\w.@+-]+")
@@ -262,6 +265,35 @@ def _job_l07(cfg: Config, email: str) -> None:
     _cmd(cfg, "permissions", "update", "jobs", str(id_), "--json", json.dumps(_acl(email, "CAN_MANAGE_RUN")))
 
 
+def _cahiers(cfg: Config, email: str) -> None:
+    """Un notebook SQL par lab dans /Users/<email>/formation, sans écraser : le travail de l'apprenant est gardé.
+
+    Textes générés avant tout appel (une étape illisible lève ErreurFormat avant tout import) ; droit posé avant
+    les imports : un passage interrompu laisse l'apprenant maître de son dossier.
+    """
+    s = slug(email)
+    textes = {d.name: generer(charger_lab(d), d, s)
+              for d in sorted(p.parent for p in (RACINE.parent / "labs").glob("*/lab.toml"))}
+    dossier = f"/Users/{email}/formation"
+    _cmd(cfg, "workspace", "mkdirs", dossier)
+    id_ = _champ(_json(cfg, "workspace", "get-status", dossier, "-o", "json", attendu=dict),
+                 "object_id", "workspace get-status")
+    _cmd(cfg, "permissions", "update", "directories", str(id_), "--json", json.dumps(_acl(email, "CAN_MANAGE")))
+    journal(OUTIL, f"dossier formation de {s} : CAN_MANAGE posé")
+    with tempfile.TemporaryDirectory() as tmp:
+        for nom, texte in textes.items():
+            f = Path(tmp) / f"{nom}.sql"
+            f.write_text(texte, encoding="utf-8")
+            # Relance sur délai : un import fait au 1er essai rend « already exists » au 2e, journalisé gardé.
+            r = executer_cmd(cfg.profil_formateur, ["workspace", "import", f"{dossier}/{nom}", "--file", str(f),
+                                                    "--language", "SQL", "--format", "SOURCE"])
+            if r.code and "already exists" in r.message:
+                journal(OUTIL, f"notebook {nom} de {s} déjà présent (gardé)")
+                continue
+            _ok(r)
+            journal(OUTIL, f"notebook {nom} de {s} créé")
+
+
 def _apprenant(cfg: Config, email: str) -> None:
     s = slug(email)
     _creer(cfg, f"schéma {s}", f"SELECT 1 FROM formation.information_schema.schemata WHERE schema_name = '{s}'",
@@ -272,6 +304,7 @@ def _apprenant(cfg: Config, email: str) -> None:
     _cmd(cfg, "permissions", "update", "warehouses", cfg.warehouse_id, "--json",
          json.dumps(_acl(email, "CAN_USE")))
     _job_l07(cfg, email)
+    _cahiers(cfg, email)
 
 
 def preparer(cfg: Config, session: str) -> int:
@@ -349,6 +382,13 @@ def supprimer_objets(cfg: Config, email: str) -> None:
                 journal("net", f"job {nom} supprimé")
         elif genre == "depot_git":
             _supprimer_depots(cfg, email, s)
+        elif genre == "dossier":
+            r = executer_cmd(cfg.profil_formateur, ["workspace", "delete", f"/Users/{email}/{prefixe}", "--recursive"])
+            if r.code and "RESOURCE_DOES_NOT_EXIST" in r.message:
+                journal("net", f"dossier {prefixe} de {s} absent")
+            else:
+                _ok(r)
+                journal("net", f"dossier {prefixe} de {s} supprimé")
         else:
             _sql(cfg, f"DROP SCHEMA IF EXISTS formation.`{s}` CASCADE")
             journal("net", f"schéma {s} supprimé")

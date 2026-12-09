@@ -14,6 +14,7 @@ class FauxWorkspace:
         self.existe: set[str] = set()      # "catalog", "schema:x", "table:s.t", "notebook"
         self.jobs: dict[str, tuple[int, dict]] = {}  # nom -> (id, réglages)
         self.repos: list[dict] = []
+        self.importes: set[str] = set()     # chemins importés (workspace import)
         self.lignes_sql: dict[str, list] = {}  # fragment de SQL -> lignes renvoyées
         self.jobs_liste: list[dict] = []   # sortie de `jobs list` sans --name
         self.sans_relance: list[str] = []  # commandes passées avec relance=False
@@ -61,7 +62,8 @@ class FauxWorkspace:
             self.sans_relance.append(" ".join(args))
         a = " ".join(args[:2])
         if a == "workspace get-status":
-            return Resultat(0, [[json.dumps({"object_id": 4242, "path": args[2]})]], "")
+            id_ = 5151 if args[2].startswith("/Users/") else 4242
+            return Resultat(0, [[json.dumps({"object_id": id_, "path": args[2]})]], "")
         if a == "jobs list":
             if "--name" in args:
                 nom = args[args.index("--name") + 1]
@@ -87,7 +89,12 @@ class FauxWorkspace:
         if a == "permissions get" and args[2] == "directories":
             return Resultat(0, [[json.dumps(self.acl_dossier)]], "")
         if a == "workspace import":
+            if args[2] in self.importes and "--overwrite" not in args:
+                return Resultat(1, [], f"Error: {args[2]} already exists. Please pass overwrite=true to overwrite it.")
+            self.importes.add(args[2])
             self.existe.add("notebook")
+        if a == "workspace delete" and "--recursive" in args:
+            self.importes = {c for c in self.importes if c != args[2] and not c.startswith(args[2] + "/")}
         if a == "repos list":  # vide sur le workspace réel : le code ne doit pas s'y fier
             return Resultat(0, [["[]"]], "")
         if a == "workspace list":

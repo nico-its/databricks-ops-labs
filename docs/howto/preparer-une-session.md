@@ -4,6 +4,8 @@ Vous allez rendre le workspace prêt pour les apprenants : catalogue, schémas, 
 
 Les notebooks du dépôt et les contrôles notebook des labs sont publiés dans `/Workspace/formation` (`notebooks/`, `controles/<lab>/`), dossier du formateur où le groupe `users` a `CAN_READ`.
 
+Chaque apprenant reçoit aussi un notebook SQL par lab, généré depuis les étapes du lab, dans son dossier personnel `/Users/<adresse>/formation/` (`L01-visite`, `L02-sql-warehouse`…). Il a `CAN_MANAGE` sur ce dossier : il lance et modifie ses cellules. Un notebook déjà présent n'est jamais écrasé : le travail de l'apprenant est gardé d'un `preparer` à l'autre.
+
 ## Prérequis côté admin du workspace
 
 Le formateur est admin du workspace. Il demande à l'admin du workspace :
@@ -38,15 +40,17 @@ Le groupe de compte `formation-binome` n'est pas nécessaire : L04 utilise le gr
    python3 outils/preparer.py --session <nom> --config config.local.toml
    ```
 
-   Relancez cette commande **après chaque `git pull`** : elle réimporte les notebooks et recrée les vues. Chaque objet est lu avant d'être créé, donc la rejouer est sans danger.
-4. Pour remettre un seul apprenant à neuf : ajoutez `--reinitialiser <adresse>`.
+   Relancez cette commande **après chaque `git pull`** : elle réimporte les notebooks partagés et recrée les vues. Chaque objet est lu avant d'être créé, donc la rejouer est sans danger.
+
+   Au 2e passage, le journal porte une ligne `cli` « already exists » par notebook d'apprenant déjà présent, suivie de « notebook <lab> de <slug> déjà présent (gardé) ». C'est normal : les notebooks des apprenants ne sont pas rafraîchis.
+4. Pour remettre un seul apprenant à neuf : ajoutez `--reinitialiser <adresse>`. C'est aussi le seul moyen de lui servir des notebooks à jour après une correction d'étape : son dossier `/Users/<adresse>/formation` est supprimé (son travail avec) puis recréé.
 5. Après la session :
 
    ```bash
    python3 outils/nettoyer.py --session <nom> --config config.local.toml
    ```
 
-   Le warehouse n'est jamais supprimé.
+   Le warehouse n'est jamais supprimé. Le dossier `/Users/<adresse>/formation` de chaque apprenant est supprimé, **avec le travail qu'il y a fait** : prévenez les apprenants qui veulent garder une copie. Un dossier `formation` créé par l'apprenant lui-même dans son Home serait supprimé aussi.
 
 ## Vérification
 
@@ -58,4 +62,5 @@ Lancez la lane sur L01 ([Lancer la lane](lancer-la-lane.md)) : elle doit rendre 
 - Code 4 : droit manquant (`INSUFFICIENT_PERMISSIONS`) ; revoyez les demandes à l'admin.
   Code 4 aussi avec `dossier /Workspace/formation ouvert` : un principal autre que le groupe `admins` a plus que `CAN_READ` sur le dossier (souvent hérité de la racine). Appliquez la commande de restriction de la racine citée dans le message (voir les prérequis), puis relancez `preparer`.
   Code 4 aussi avec `job l07-<slug> (<id>) refusé` : un job de ce nom existe mais n'a pas été créé par votre profil, ou exécute un autre notebook que le modèle. Inspectez-le (`databricks jobs get <id>`), supprimez-le s'il n'est pas le vôtre (`databricks jobs delete <id>`), puis relancez `preparer`.
+- Code 7 avec `étape illisible (Lxx) : …` : une étape du lab est mal formée (voir [Format d'un lab](../reference/format-lab.md)) ; aucun notebook de l'apprenant en cours n'est importé.
 - Contrôle L04 ou L02 en retard : voir les latences dans [Lancer la lane](lancer-la-lane.md).
