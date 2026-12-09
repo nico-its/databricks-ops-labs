@@ -34,7 +34,7 @@ L08 et L09 se jouent au terminal : la requête sort des étapes, pas du parcours
 - **Run all** exécute toutes les cellules dans l'ordre, pour la première passe seulement. Ensuite, relancez la cellule voulue, pas Run all : Run all recrée la table `clients` et, en L04, relance la fenêtre d'audit.
 - L04 et L05 partagent la table `clients` : faites L04 avant L05, et ne rejouez pas L04 après L05.
 - Une cellule « à compléter » contient `<à compléter>` : elle s'arrête en erreur. Complétez-la, puis relancez-la. En L05, cette cellule crée aussi `m_email`.
-- La dernière cellule est le contrôle, sauf en L08 et L09 : leur contrôle se lance au terminal, le notebook n'a pas de cellule de contrôle. Ailleurs, elle affiche `OK` si le lab est réussi, ou `KO : …` avec la raison.
+- La dernière cellule est le contrôle, sauf en L08 et L09 : leur contrôle se lance au terminal, le notebook n'a pas de cellule de contrôle. Ailleurs, elle affiche `OK` si le lab est réussi, ou `KO : …` avec la raison (en L06 et L07, la sortie s'écrit `Notebook exited: OK`).
 - Run all rend `KO` sur L02, L06 et L07 tant que les gestes dans l'interface (SQL Editor, Jobs) ne sont pas faits : c'est normal. Faites ces gestes, puis relancez la dernière cellule.
 - Les dossiers `corriges/` et `negatifs/` du dépôt sont réservés au formateur.
 

@@ -27,4 +27,6 @@ Le job `l07-<slug>` compte les lignes d'une table et écrit le résultat dans
      SELECT <à compléter> AS cause;
    ```
 
+Ne lisez pas la dernière cellule avant d'avoir trouvé la table : elle contient la réponse.
+
 Contrôle : exécutez la dernière cellule du notebook (sur GitHub : `controles/01.py`). Résultat attendu : `OK`.
