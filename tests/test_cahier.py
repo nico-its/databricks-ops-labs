@@ -13,6 +13,10 @@ LABS = sorted(p.parent for p in (RACINE / "labs").glob("*/lab.toml"))
 SEP = "-- COMMAND ----------"
 
 
+def _sans_magic(l):
+    return "" if l == "-- MAGIC" else l.removeprefix("-- MAGIC ")
+
+
 @pytest.mark.parametrize("d", LABS, ids=lambda d: d.name)
 def test_controle_identique(d):
     lab = charger_lab(d); out = generer(lab, d, "a_b"); c = lab.controles[0]
@@ -23,8 +27,7 @@ def test_controle_identique(d):
         cellule = out.rsplit(SEP + "\n\n", 1)[1]
         lignes = cellule.splitlines()
         assert lignes[0] == "-- MAGIC %python"
-        assert "\n".join(l.removeprefix("-- MAGIC ").removeprefix("-- MAGIC") for l in lignes[1:]) \
-            == "\n".join(texte.splitlines()[1:])  # sans « # Databricks notebook source »
+        assert "\n".join(_sans_magic(l) for l in lignes[1:]) == "\n".join(texte.splitlines()[1:])  # sans « # Databricks notebook source »
     else:
         assert f"bash labs/{d.name}/controles/01.sh" in out
 
@@ -70,7 +73,7 @@ def test_bloc_non_ferme(tmp_path):
 
 def test_ancien_jeton_refuse(tmp_path):
     lab = _lab(tmp_path, "# T\n\nUtilisez <votre_schéma>.\n")
-    with pytest.raises(ErreurFormat):
+    with pytest.raises(ErreurFormat, match="votre_schéma"):
         generer(lab, tmp_path, "s")
 
 
@@ -78,3 +81,20 @@ def test_a_completer_conserve():
     d = RACINE / "labs" / "L04-grants-audit"
     out = generer(charger_lab(d), d, "a_b")
     assert "<à compléter>;" in out
+
+
+def test_controle_py_espaces_exacts(tmp_path):
+    lab = _lab(tmp_path, "# T\n")
+    py = tmp_path / "controles" / "01.py"
+    py.write_text("# Databricks notebook source\nx = 1   \n    \nprint(x)\n")
+    lab = _lab_py(tmp_path)
+    cellule = generer(lab, tmp_path, "s").rsplit(SEP + "\n\n", 1)[1].splitlines()
+    assert cellule[1:] == ["-- MAGIC x = 1   ", "-- MAGIC     ", "-- MAGIC print(x)"]
+
+
+def _lab_py(tmp_path):
+    (tmp_path / "corriges" / "01.sql").unlink()
+    (tmp_path / "corriges" / "01.py").write_text("x = 1\n")
+    t = tmp_path / "lab.toml"
+    t.write_text(t.read_text().replace("01.sql", "01.py"))
+    return charger_lab(tmp_path)

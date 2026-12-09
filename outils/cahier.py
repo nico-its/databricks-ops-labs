@@ -11,7 +11,7 @@ SEPARATEUR = "\n\n-- COMMAND ----------\n\n"
 
 def _magic(langage: str, lignes: list[str]) -> str:
     """Cellule `-- MAGIC` (ligne vide -> `-- MAGIC`)."""
-    return "\n".join([f"-- MAGIC %{langage}"] + [f"-- MAGIC {l}".rstrip() if l else "-- MAGIC" for l in lignes])
+    return "\n".join([f"-- MAGIC %{langage}"] + [f"-- MAGIC {l}" if l else "-- MAGIC" for l in lignes])
 
 
 def _cellules(texte: str) -> list[str]:
@@ -35,7 +35,8 @@ def _cellules(texte: str) -> list[str]:
             else:
                 md.append(ligne)
         elif ligne.strip() == "```":
-            cellules.append(textwrap.dedent("\n".join(sql)).strip("\n"))
+            if any(l.strip() for l in sql):  # bloc vide : pas de cellule
+                cellules.append(textwrap.dedent("\n".join(sql)).strip("\n"))
             sql = None
         else:
             sql.append(ligne)
@@ -73,6 +74,7 @@ def generer(lab: Lab, dossier: Path, slug: str) -> str:
             if "<votre_schéma>" in texte:
                 raise ErreurFormat(f"ancien jeton <votre_schéma> dans {etape.name}")
             cellules += [c.replace("<slug>", slug) for c in _cellules(texte)]
+        controle = _controle(lab, dossier)
     except (OSError, ErreurFormat) as e:
         raise ErreurFormat(f"étape illisible ({lab.id}) : {e}") from e
-    return SEPARATEUR.join([ENTETE] + cellules + _controle(lab, dossier))
+    return SEPARATEUR.join([ENTETE] + cellules + controle)
