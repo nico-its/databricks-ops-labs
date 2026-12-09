@@ -1,5 +1,9 @@
 # databricks-ops-labs
 
+## Apprenant : commencez ici
+
+Lisez [Démarrer en tant qu'apprenant](docs/tutorial/demarrer-apprenant.md) : où trouver votre notebook, votre identifiant, et comment lire `OK` et `KO`.
+
 Labs Databricks sur AWS pour la formation Ops : dix labs (L01 à L09, L11) et un outillage en Python 3.11 ou plus (`tomllib` ; bibliothèque standard seulement) qui pilote la CLI `databricks` (1.28.0 minimum). Chaque lab est prouvé par une lane qui le rejoue sous l'identité d'un utilisateur non admin.
 
 Les valeurs propres à l'organisation vivent dans `config.local.toml` (ignoré par Git) ; voir `config.exemple.toml`. Dépôt privé jusqu'à la phase ship, public ensuite (L08 le clone).
@@ -29,6 +33,7 @@ git config core.hooksPath .githooks                                      # hook 
 
 | Type | Document |
 |---|---|
+| Tutoriel | [Démarrer en tant qu'apprenant](docs/tutorial/demarrer-apprenant.md) |
 | Tutoriel | [Créer un lab et le prouver](docs/tutorial/creer-un-lab.md) |
 | How-to | [Préparer une session](docs/howto/preparer-une-session.md) |
 | How-to | [Lancer la lane](docs/howto/lancer-la-lane.md) |

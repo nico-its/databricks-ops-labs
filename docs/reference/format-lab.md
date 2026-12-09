@@ -51,6 +51,19 @@ Résultat attendu d'un contrôle : une valeur qui commence exactement par `OK`, 
 | `motif` | non | Chaîne non vide. Le négatif doit rendre KO le contrôle visé pour cette raison : la raison (`KO : …`) doit contenir `motif`. Tant que le contrôle est KO pour une autre raison, la lane le rejoue toutes les 30 s jusqu'à `attente_ok_s` (900 s si absent) ; au-delà : code 1, « négatif rouge pour une autre raison ». |
 | `echecs` | oui | Liste non vide d'entiers, numéros de contrôles qui doivent échouer. Un numéro sans contrôle : refusé. |
 
+## Étapes et notebook de l'apprenant
+
+`preparer` génère un notebook SQL par lab depuis ses étapes (`outils/cahier.py`) : le texte devient des cellules Markdown, chaque bloc SQL une cellule SQL, et le premier contrôle est recopié tel quel en dernière cellule. Règles d'écriture d'une étape :
+
+- Un bloc qui doit devenir cellule s'ouvre par ```` ```sql ```` exactement. Un bloc SQL à jouer ailleurs (SQL Editor en L02) s'ouvre par ```` ```sql editeur ```` : il reste dans le texte et garde la coloration sur GitHub.
+- Un seul jeton est substitué : `<slug>`, écrit ``formation.`<slug>` `` dans les requêtes (accents graves toujours présents). Les autres `<…>` (`<vous>`, `<nom>`, `<à compléter>`…) sont des consignes et restent tels quels. L'ancien jeton `<votre_schéma>` est refusé.
+- Une phrase qui contient `<slug>` reste juste après substitution (« Votre identifiant est `<slug>` », pas « `<slug>` est déjà remplacé »).
+- Un geste que l'apprenant doit écrire porte `<à compléter>` dans le bloc, avec l'indice en commentaire SQL au-dessus : la cellule échoue tant qu'elle n'est pas remplie.
+- La phrase « Contrôle : … » reste de préférence la dernière ligne de l'étape, pour la lecture sur GitHub.
+- Pas de balises HTML, de commentaires spéciaux ni de front-matter dans les étapes.
+
+Une étape illisible lève `ErreurFormat` (« étape illisible (Lxx) : … », code 7). Les étapes sont lues en UTF-8 : un fichier dans un autre encodage est aussi une étape illisible.
+
 ## Variables
 
 | Variable | Valeur |

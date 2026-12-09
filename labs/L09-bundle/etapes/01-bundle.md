@@ -2,8 +2,8 @@
 
 Objectif : déployer un job décrit en YAML avec un Databricks Asset Bundle, le lancer, puis tout supprimer.
 
-Prérequis : CLI connectée (L08, `DATABRICKS_CONFIG_PROFILE` défini). `<slug>` est votre identifiant
-(voir L08). Sur votre poste, dans le clone du dépôt fait au contrôle de L08 (sinon
+Prérequis : CLI connectée (L08, `DATABRICKS_CONFIG_PROFILE` défini) et clone du dépôt fait en L08. `<slug>` est votre identifiant
+(voir la page apprenant). Sur votre poste, dans le clone du dépôt fait au contrôle de L08 (sinon
 `git clone https://github.com/nico-its/databricks-ops-labs`), placez-vous dans
 `databricks-ops-labs/labs/L09-bundle/bundle`. Sous Windows, utilisez Git Bash ou WSL, comme en L08.
 
@@ -17,7 +17,7 @@ Prérequis : CLI connectée (L08, `DATABRICKS_CONFIG_PROFILE` défini). `<slug>`
    `l09-<slug>` est là. Le nom n'a pas de préfixe `[dev …]` : la cible n'utilise pas `mode: development`.
 
 4. Lancez : `databricks bundle run l09 -t dev --var slug=<slug>`. La commande attend la fin du run
-   (1 à 3 minutes, démarrage serverless inclus) et doit finir en `SUCCESS`.
+   (jusqu'à 5 min, démarrage serverless inclus) et doit finir en `SUCCESS`.
 
 5. Contrôle (avant l'étape 6), depuis le dossier `bundle` : `bash ../controles/01.sh`. Résultat attendu : `OK`.
 

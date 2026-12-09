@@ -2,10 +2,12 @@
 
 Objectif : lire l'erreur d'un run en échec, relancer le job avec la bonne valeur, consigner la cause.
 
-Votre identifiant est le nom de votre schéma, obtenu par
-`SELECT regexp_replace(lower(split(current_user(), '@')[0]), '[^a-z0-9]', '_')`. Notez-le : `<slug>`.
-Le job `l07-<slug>` existe déjà : il compte les lignes d'une table et écrit le résultat dans
-`formation.<slug>.l07_sortie`.
+Votre identifiant est `<slug>` : dans votre notebook, il est déjà en place dans les requêtes. Sur GitHub, la page apprenant dit comment le trouver.
+
+Prérequis : le job `l07-<slug>` est créé par le formateur ; s'il est absent de **Jobs & Pipelines**, prévenez-le.
+
+Le job `l07-<slug>` compte les lignes d'une table et écrit le résultat dans
+``formation.`<slug>`.l07_sortie ``.
 
 1. Dans **Jobs & Pipelines**, ouvrez `l07-<slug>` et cliquez **Run now**. Le run échoue.
 
@@ -17,12 +19,14 @@ Le job `l07-<slug>` existe déjà : il compte les lignes d'une table et écrit l
    **Run now with different parameters** : remplacez `table_source` par le nom complet de la table correcte (`formation.commun.<nom>`) et lancez.
    Attendez que le run passe au vert.
 
-4. Dans **SQL Editor**, consignez la cause :
+4. Dans le notebook, consignez la cause :
 
    ```sql
-   CREATE OR REPLACE TABLE formation.<slug>.l07_ticket AS
-     SELECT '<la cause, en une phrase>' AS cause;
+   -- À compléter : la cause en une phrase, entre apostrophes ; doublez une apostrophe (`''`) dans votre phrase
+   CREATE OR REPLACE TABLE formation.`<slug>`.l07_ticket AS
+     SELECT <à compléter> AS cause;
    ```
 
-Contrôle : ouvrez le notebook `/Workspace/formation/controles/L07/01` (lecture seule) et lancez-le
-en serverless (**Run all**). Résultat attendu : `OK`.
+Ne lisez pas la dernière cellule avant d'avoir trouvé la table : elle contient la réponse.
+
+Contrôle : exécutez la dernière cellule du notebook (sur GitHub : `controles/01.py`). Résultat attendu : `OK`.
