@@ -51,6 +51,9 @@ def verifier_slugs(identites_: list[str]) -> None:
     for i in identites_:
         if not _PRINCIPAL.fullmatch(i):
             raise ErreurFormat(f"identité invalide: {i}")
+        # Chemin /Users/<identité> : ni `..` ni dossier caché ; sinon e-mail ou UUID de service principal.
+        if not (_UUID.fullmatch(i) or ("@" in i and not i.startswith(".") and ".." not in i)):
+            raise ErreurFormat(f"identité invalide (ni e-mail ni UUID): {i}")
         if not slug(i) or slug(i) in SLUGS_RESERVES or slug(i).startswith("lane_"):
             raise ErreurFormat(f"slug réservé ou vide pour {i}")
         if _LITTERAL.fullmatch(slug(i)):
@@ -265,6 +268,13 @@ def _job_l07(cfg: Config, email: str) -> None:
     _cmd(cfg, "permissions", "update", "jobs", str(id_), "--json", json.dumps(_acl(email, "CAN_MANAGE_RUN")))
 
 
+def _textes(email: str) -> dict[str, str]:
+    """Texte du notebook de chaque lab ; lève ErreurFormat si une étape est illisible."""
+    s = slug(email)
+    return {d.name: generer(charger_lab(d), d, s)
+            for d in sorted(p.parent for p in (RACINE.parent / "labs").glob("*/lab.toml"))}
+
+
 def _cahiers(cfg: Config, email: str) -> None:
     """Un notebook SQL par lab dans /Users/<email>/formation, sans écraser : le travail de l'apprenant est gardé.
 
@@ -272,8 +282,7 @@ def _cahiers(cfg: Config, email: str) -> None:
     les imports : un passage interrompu laisse l'apprenant maître de son dossier.
     """
     s = slug(email)
-    textes = {d.name: generer(charger_lab(d), d, s)
-              for d in sorted(p.parent for p in (RACINE.parent / "labs").glob("*/lab.toml"))}
+    textes = _textes(email)
     dossier = f"/Users/{email}/formation"
     _cmd(cfg, "workspace", "mkdirs", dossier)
     id_ = _champ(_json(cfg, "workspace", "get-status", dossier, "-o", "json", attendu=dict),
@@ -403,6 +412,7 @@ def reinitialiser(cfg: Config, email: str) -> int:
         verifier_slugs(identites(cfg))
         if email not in identites(cfg):
             raise ErreurFormat(f"identité hors configuration: {email}")
+        _textes(email)  # étape mal formée : code 7 avant toute suppression
         supprimer_objets(cfg, email)
         _apprenant(cfg, email)
         return 0

@@ -568,7 +568,7 @@ def test_dossier_principal_nomme_admins_non_exempte(ws, cle):
 def test_preparer_depose_cahiers(ws, capsys):
     assert preparer.preparer(_cfg(["a.b@x.fr"]), "s") == 0
     imp = [a for a in ws.appels if a.startswith("workspace import /Users/a.b@x.fr/formation/L")]
-    assert len(imp) == 10 and all("--language SQL" in a for a in imp)
+    assert len(imp) == len(list((preparer.RACINE.parent / "labs").glob("*/lab.toml"))) and all("--language SQL" in a for a in imp)
     assert not [a for a in ws.appels if a.startswith("workspace import /Users/") and "--overwrite" in a]
     perm = [a for a in ws.appels if a.startswith("permissions update directories 5151")]
     assert perm and '"user_name": "a.b@x.fr"' in perm[0] and '"CAN_MANAGE"' in perm[0]
@@ -625,3 +625,24 @@ def test_suppression_cahiers_echec(ws, monkeypatch):
 def test_supprimer_un_seul_drop_schema(ws):
     preparer.supprimer_objets(_cfg(["x@x.fr"]), "x@x.fr")
     assert sum("DROP SCHEMA" in a for a in ws.appels) == 1
+
+
+@pytest.mark.parametrize("email", ["..", ".x@y.fr", "a..b@x.fr", "abc"])
+def test_identite_ni_email_ni_uuid_refusee(email):
+    with pytest.raises(preparer.ErreurFormat):
+        preparer.verifier_slugs([email])
+
+
+def test_identite_email_et_uuid_acceptes():
+    preparer.verifier_slugs(["a.b@x.fr", WU])
+
+
+def test_reinitialiser_generation_avant_suppression(ws, monkeypatch):
+    preparer.preparer(_cfg(["x@x.fr"]), "s")
+    ws.appels.clear()
+
+    def generer(lab, dossier, s):
+        raise preparer.ErreurFormat("étape illisible : test")
+    monkeypatch.setattr(preparer, "generer", generer)
+    assert preparer.reinitialiser(_cfg(["x@x.fr"]), "x@x.fr") == 7
+    assert not [a for a in ws.appels if "delete" in a or "DROP SCHEMA" in a]

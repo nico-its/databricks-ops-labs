@@ -31,6 +31,7 @@ def test_controle_identique(d):
     else:
         assert "bash labs/" not in out and "exécutez la cellule suivante" not in out  # la commande est dans l'étape
         assert out.rsplit(SEP, 1)[1].strip()  # dernière cellule = celle de l'étape
+        assert "controles/01.sh" in out
 
 
 @pytest.mark.parametrize("d", LABS, ids=lambda d: d.name)
@@ -85,7 +86,7 @@ def test_a_completer_conserve():
 
 
 def test_controle_py_espaces_exacts(tmp_path):
-    lab = _lab(tmp_path, "# T\n")
+    _lab(tmp_path, "# T\n")
     py = tmp_path / "controles" / "01.py"
     py.write_text("# Databricks notebook source\nx = 1   \n    \nprint(x)\n")
     lab = _lab_py(tmp_path)
@@ -104,3 +105,17 @@ def _lab_py(tmp_path):
 @pytest.mark.parametrize("d", LABS, ids=lambda d: d.name)
 def test_controle_sans_redite(d):
     assert "exécutez la cellule suivante" not in generer(charger_lab(d), d, "a_b")
+
+
+def test_bloc_sql_vide_sans_cellule(tmp_path):
+    lab = _lab(tmp_path, "# T\n\n```sql\n\n```\n")
+    out = generer(lab, tmp_path, "s")
+    assert out.count(SEP) == 2  # titre Markdown + contrôle, aucune cellule SQL vide
+
+
+def test_controle_py_sans_entete_garde_premiere_ligne(tmp_path):
+    _lab(tmp_path, "# T\n")
+    (tmp_path / "controles" / "01.py").write_text("x = 1\nprint(x)\n")
+    lab = _lab_py(tmp_path)
+    cellule = generer(lab, tmp_path, "s").rsplit(SEP + "\n\n", 1)[1].splitlines()
+    assert cellule[1:] == ["-- MAGIC x = 1", "-- MAGIC print(x)"]

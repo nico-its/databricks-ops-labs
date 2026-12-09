@@ -6,7 +6,7 @@ ETAPES = sorted(Path(__file__).resolve().parent.parent.glob("labs/*/etapes/*.md"
 
 
 def test_etapes_trouvees():
-    assert len(ETAPES) == 10
+    assert len(ETAPES) == len(list(Path(__file__).resolve().parent.parent.glob("labs/*/lab.toml")))
 
 
 def test_etapes_sans_ancien_jeton():
