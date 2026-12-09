@@ -29,7 +29,8 @@ def test_controle_identique(d):
         assert lignes[0] == "-- MAGIC %python"
         assert "\n".join(_sans_magic(l) for l in lignes[1:]) == "\n".join(texte.splitlines()[1:])  # sans « # Databricks notebook source »
     else:
-        assert f"bash labs/{d.name}/controles/01.sh" in out
+        assert "bash labs/" not in out and "exécutez la cellule suivante" not in out  # la commande est dans l'étape
+        assert out.rsplit(SEP, 1)[1].strip()  # dernière cellule = celle de l'étape
 
 
 @pytest.mark.parametrize("d", LABS, ids=lambda d: d.name)
@@ -98,3 +99,8 @@ def _lab_py(tmp_path):
     t = tmp_path / "lab.toml"
     t.write_text(t.read_text().replace("01.sql", "01.py"))
     return charger_lab(tmp_path)
+
+
+@pytest.mark.parametrize("d", LABS, ids=lambda d: d.name)
+def test_controle_sans_redite(d):
+    assert "exécutez la cellule suivante" not in generer(charger_lab(d), d, "a_b")

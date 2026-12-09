@@ -50,11 +50,8 @@ def _controle(lab: Lab, dossier: Path) -> list[str]:
     cellules = []
     for c in lab.controles:
         texte = c.chemin.read_text(encoding="utf-8")
-        if c.sorte == "sh":
-            cellules.append(_magic("md", [f"Dans votre terminal, depuis votre clone du dépôt : "
-                                           f"`bash labs/{dossier.name}/controles/{c.chemin.name}`"]))
+        if c.sorte == "sh":  # la commande figure déjà dans l'étape
             continue
-        cellules.append(_magic("md", ["Contrôle : exécutez la cellule suivante. Résultat attendu : `OK`."]))
         if c.sorte == "sql":
             cellules.append(texte)
         else:

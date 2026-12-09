@@ -30,9 +30,11 @@ L08 et L09 se jouent au terminal : la requête sort des étapes, pas du parcours
 
 ## Dérouler un notebook
 
+- Avant le premier Run, rattachez le notebook à un calcul : en haut du notebook, cliquez **Connect** et choisissez **Serverless**.
 - **Run all** exécute toutes les cellules dans l'ordre.
 - Une cellule « à compléter » contient `<à compléter>` : elle s'arrête en erreur. Complétez-la, puis relancez-la. En L05, cette cellule crée aussi `m_email`.
 - La dernière cellule est le contrôle. Elle affiche `OK` si le lab est réussi, ou `KO : …` avec la raison.
+- Run all rend `KO` sur L02, L06 et L07 tant que les gestes dans l'interface (SQL Editor, Jobs) ne sont pas faits : c'est normal. Faites ces gestes, puis relancez la dernière cellule.
 - Les dossiers `corriges/` et `negatifs/` du dépôt sont réservés au formateur.
 
 ## Glossaire
