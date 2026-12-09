@@ -147,7 +147,7 @@ Faites les labs **dans cet ordre**. Les numéros ne suivent pas les jours : L07,
 Le **terminal** est une fenêtre où l'on tape des commandes au clavier, au lieu de cliquer.
 
 - **macOS :** appuyez sur **Cmd + Espace**, tapez `Terminal`, puis **Entrée**.
-- **Windows :** installez [Git for Windows](https://git-scm.com/download/win), puis ouvrez **Git Bash** depuis le menu Démarrer. N'utilisez pas PowerShell : la commande `bash` des contrôles n'y existe pas.
+- **Windows :** installez [Git for Windows](https://git-scm.com/download/win) et [Python](https://www.python.org/downloads/windows/) (cochez **Add python.exe to PATH** pendant l'installation), puis ouvrez **Git Bash** depuis le menu Démarrer. N'utilisez pas PowerShell : la commande `bash` des contrôles n'y existe pas. Si `python3 --version` ne répond pas dans Git Bash alors que `python --version` répond, prévenez le formateur.
 
 Pour lancer une commande : copiez-la depuis ce guide, collez-la dans le terminal (**Cmd + V** sur macOS, clic droit puis **Paste** dans Git Bash), remplacez les parties entre `< >`, puis appuyez sur **Entrée**.
 
@@ -194,7 +194,7 @@ Le notebook de L08 et celui de L09 reprennent les mêmes consignes : vous n'avez
    ```
 
    La commande doit afficher votre job de L06.
-6. **Lancez le contrôle.** Ces commandes copient le dépôt sur votre poste (`git clone`), entrent dans le dossier du lab (`cd`), puis lancent le contrôle :
+6. **Lancez le contrôle.** Ces commandes copient le dépôt sur votre poste (`git clone`), entrent dans le dossier du lab (`cd`), puis lancent le contrôle. Si `git clone` répond `already exists`, la copie est déjà faite : passez à la ligne `cd` suivante. Le dépôt contient aussi les solutions, dans les dossiers `corriges/` et `negatifs/` de chaque lab : ne les ouvrez pas.
 
    ```bash
    cd ~
@@ -208,7 +208,7 @@ Le notebook de L08 et celui de L09 reprennent les mêmes consignes : vous n'avez
 #### L09 : déployer un job décrit dans un fichier (60 min)
 
 - **But :** créer un job à partir d'un fichier texte qui le décrit, un **bundle**, le lancer, puis le supprimer proprement.
-- **Avant de commencer :** L08 doit être fait. Dans un terminal neuf, relancez `export DATABRICKS_CONFIG_PROFILE=formation`.
+- **Avant de commencer :** L08 doit être fait. Dans un terminal neuf, relancez `export DATABRICKS_CONFIG_PROFILE=formation`, puis `databricks current-user me` : la commande doit afficher **votre** adresse. Sinon, les commandes suivantes agiraient dans un autre workspace : refaites l'étape 2 de L08.
 
 1. **Placez-vous dans le dossier du bundle :**
 
@@ -260,7 +260,7 @@ Le notebook de L08 et celui de L09 reprennent les mêmes consignes : vous n'avez
 - **Avant de commencer :** le job `l07-<slug>` doit apparaître dans **Jobs & Pipelines**. Sinon, prévenez le formateur.
 - **Dans l'interface :** lancez le job (**Run now**). Il échoue. Onglet **Runs**, ouvrez le run en échec, puis la tâche `ingestion` : le message d'erreur nomme une table introuvable. Cherchez le vrai nom dans **Catalog**, `formation` > `commun`. Relancez avec la flèche à côté de **Run now** > **Run now with different parameters**, en mettant dans `table_source` le nom complet de la bonne table, sous la forme `formation.commun.<nom>`.
 - **Dans le notebook :** complétez la cellule `<à compléter>` avec la cause, en une phrase entre apostrophes, par exemple `'Le nom de la table était faux'`. Si votre phrase contient une apostrophe, doublez-la : `'l''erreur'`.
-- **Piège :** ne lisez pas la dernière cellule avant d'avoir trouvé la table. Elle contient la réponse.
+- **Piège :** n'ouvrez pas le code de la dernière cellule avant d'avoir trouvé la table : il contient la réponse. Exécutez-la seulement à la fin.
 - **Réussi quand :** la dernière cellule affiche `Notebook exited: OK`.
 
 ## Ça ne marche pas
@@ -277,6 +277,7 @@ Le notebook de L08 et celui de L09 reprennent les mêmes consignes : vous n'avez
 | Job `l07-<slug>` absent | Le formateur ne l'a pas encore créé | Prévenez-le |
 | `command not found` dans le terminal | L'outil n'est pas installé, ou le terminal n'a pas été rouvert après l'installation | Fermez et rouvrez le terminal ; sinon refaites l'installation |
 | `bash` introuvable sous Windows | Vous êtes dans PowerShell | Ouvrez Git Bash |
+| Après une pause, plus rien ne s'exécute dans le notebook | La machine s'est arrêtée | **Connect > Serverless**, puis relancez seulement la cellule voulue (en L04, jamais la première) |
 
 ## Glossaire
 
@@ -313,5 +314,5 @@ Le notebook de L08 et celui de L09 reprennent les mêmes consignes : vous n'avez
 
 ## Pour aller plus loin
 
-- Les consignes détaillées de chaque lab, avec toutes les requêtes : dossier `labs/<lab>/etapes/` de ce dépôt.
+- Les consignes détaillées de chaque lab, avec toutes les requêtes : dossier `labs/<lab>/etapes/` de ce dépôt. Les dossiers `corriges/` et `negatifs/` contiennent les solutions : gardez-les pour après la formation.
 - Documentation officielle : [Unity Catalog](https://docs.databricks.com/aws/en/data-governance/unity-catalog/), [jobs](https://docs.databricks.com/aws/en/jobs/), [CLI](https://docs.databricks.com/aws/en/dev-tools/cli/), [bundles](https://docs.databricks.com/aws/en/dev-tools/bundles/).

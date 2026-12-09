@@ -2,7 +2,7 @@
 
 Ce guide vous mène de « je viens de découvrir ce dépôt » à « mes apprenants ont leurs notebooks et peuvent commencer », puis jusqu'au nettoyage. Il suppose que vous savez ouvrir un terminal et coller une commande, rien de plus. Les mots techniques sont définis dans le [glossaire](#glossaire) en fin de page.
 
-Le guide a été éprouvé sur macOS. Sous Windows, travaillez dans WSL (un Linux intégré à Windows) : installez la CLI selon la [documentation Databricks](https://docs.databricks.com/aws/en/dev-tools/cli/install), remplacez `brew install` par `sudo apt install`, `open -e` par `nano`, et retirez `caffeinate -i` des commandes.
+Le guide a été éprouvé sur macOS ; Windows n'a pas été testé. Sous Windows, travaillez dans WSL (un Linux intégré à Windows) : installez la CLI selon la [documentation Databricks](https://docs.databricks.com/aws/en/dev-tools/cli/install), remplacez `brew install` par `sudo apt install`, `open -e` par `nano`, et retirez `caffeinate -i` des commandes. Si `databricks auth login` n'ouvre pas le navigateur, copiez l'adresse qu'il affiche dans votre navigateur Windows.
 
 ## Le dépôt en cinq lignes
 
@@ -61,7 +61,7 @@ Il vous faut un workspace Databricks **sur AWS**, avec Unity Catalog (le systèm
    ```
 
    Cette commande crée le fichier `~/.databrickscfg`, qui range vos connexions (appelées **profils**).
-7. **Déclarez le compte de test** : ouvrez ce fichier avec `open -e ~/.databrickscfg` et ajoutez à la fin, avec les valeurs reçues de l'admin :
+7. **Déclarez le compte de test.** Protégez d'abord le fichier, qui va contenir un secret : `chmod 600 ~/.databrickscfg`. Ouvrez-le avec `open -e ~/.databrickscfg` et ajoutez à la fin, avec les valeurs reçues de l'admin (s'il contient déjà une section `[wu]`, remplacez-la au lieu d'en ajouter une seconde) :
 
    ```ini
    [wu]
@@ -70,15 +70,15 @@ Il vous faut un workspace Databricks **sur AWS**, avec Unity Catalog (le systèm
    client_secret = <secret du compte de test>
    ```
 
-   Enregistrez, puis protégez le fichier, qui contient un secret : `chmod 600 ~/.databrickscfg`.
+   Enregistrez. Ne recopiez jamais ce secret ailleurs : ni dans `config.local.toml`, ni dans un ticket ou un message.
 8. **Vérifiez** : `databricks -p formateur current-user me` affiche votre adresse, `databricks -p wu current-user me` affiche l'application id du compte de test.
 
 ## Étape 3 (J-1) : remplir la configuration
 
-1. Copiez le modèle, puis ouvrez la copie :
+1. La première fois seulement, copiez le modèle (`-n` refuse d'écraser un fichier déjà rempli), puis ouvrez la copie :
 
    ```bash
-   cp config.exemple.toml config.local.toml
+   cp -n config.exemple.toml config.local.toml
    open -e config.local.toml
    ```
 
@@ -97,13 +97,13 @@ Il vous faut un workspace Databricks **sur AWS**, avec Unity Catalog (le systèm
 
 ## Étape 4 (J-1) : préparer le workspace
 
-Choisissez un nom de session (par exemple `decembre`). Il sert seulement à repérer la session dans les messages affichés : réutilisez le même pour `nettoyer`. Lancez :
+Choisissez un nom de session (par exemple `decembre`). Ce n'est qu'une étiquette affichée dans les messages : elle ne délimite rien. Toutes les commandes agissent sur les adresses de la liste `apprenants`, quelle que soit l'étiquette. Lancez :
 
 ```bash
 python3 outils/preparer.py --session decembre --config config.local.toml
 ```
 
-La commande affiche une ligne par action : « créé » pour ce qui est nouveau, « déjà présent » pour ce qui existait. La première fois, comptez quelques minutes : elle génère aussi une table d'exemple de 20 millions de lignes. Si le warehouse est lent, cela peut prendre davantage, jusqu'à 30 min au maximum.
+La commande affiche une ligne par action : « créé » pour ce qui est nouveau, « déjà présent » pour ce qui existait. La première fois, comptez quelques minutes : elle génère aussi une table d'exemple de 20 millions de lignes. Si le warehouse est lent, cela peut prendre davantage : 30 min par essai, avec une relance automatique.
 
 Vous pouvez la relancer à tout moment : elle complète ce qui manque et ne touche pas au travail des apprenants. Aux relances, des lignes `already exists` suivies de « déjà présent (gardé) » s'affichent : c'est normal. En contrepartie, **elle ne met pas à jour un notebook déjà remis à un apprenant** (voir l'étape 6).
 
@@ -114,8 +114,8 @@ Si elle s'arrête sur `échec (code N)`, lisez la ligne juste au-dessus : elle n
 | 4 avec `dossier /Workspace/formation ouvert` | La racine n'est pas en lecture seule (étape 1, point 7) | Transmettez le message à l'admin |
 | 4 avec `INSUFFICIENT_PERMISSIONS` | Un droit de l'étape 1 n'est pas en place | Transmettez le message à l'admin |
 | 4 avec `job l07-… refusé` | Un job de ce nom existe déjà, créé par quelqu'un d'autre | Voir [Préparer une session](../howto/preparer-une-session.md#dépannage) |
-| 3 | Délai dépassé lors de la création d'un job | Relancez la commande |
-| 5 | CLI `databricks` absente ou trop ancienne | Refaites l'étape 2, point 4 |
+| 3 | Délai dépassé (création d'un job, ou requête lente sur le warehouse) | Relancez la commande |
+| 5 | CLI `databricks` absente ou trop ancienne, ou table ou schéma introuvable (la ligne au-dessus le nomme) | Pour la CLI, refaites l'étape 2, point 4 ; sinon transmettez le message à l'admin |
 | 7 | Une ligne de `config.local.toml` manque ou est mal écrite (le message la nomme), ou un fichier du dépôt est abîmé | Corrigez la ligne et relancez ; sinon refaites `git pull` |
 
 ## Étape 5 (J-1) : vérifier
@@ -153,7 +153,7 @@ Votre compte étant administrateur, deux choses diffèrent d'un vrai apprenant :
   python3 outils/preparer.py --session decembre --config config.local.toml --reinitialiser alice@exemple.fr
   ```
 
-  **Tout son travail est supprimé** (son dossier `formation`, son schéma et ses tables, ses jobs), puis recréé neuf.
+  **Tout son travail est supprimé** (son dossier `formation`, son schéma et ses tables, ses jobs, son Git folder de L08 et ses fichiers de L09), puis recréé neuf. Il devra refaire les labs déjà faits, y compris L06 avant L08. Ne le faites jamais pendant qu'il travaille : prévenez-le, laissez-le exporter ses notebooks, et traitez une adresse à la fois.
 - **Après une mise à jour du dépôt** (`git pull`) : relancez la commande de l'étape 4. Les pièces partagées sont mises à jour, mais pas les notebooks déjà remis aux apprenants. Pour qu'un apprenant reçoive la nouvelle version, utilisez `--reinitialiser`, ce qui efface son travail.
 
 ## Étape 7 (après la session) : nettoyer
@@ -165,7 +165,7 @@ Votre compte étant administrateur, deux choses diffèrent d'un vrai apprenant :
    python3 outils/nettoyer.py --session decembre --config config.local.toml
    ```
 
-Seules les adresses encore présentes dans `apprenants` sont nettoyées : ne retirez personne de la liste avant cette étape. Pour chaque apprenant et pour le compte de test, la commande supprime ses jobs (`l06-…`, `l07-…`, `l09-…`), ses fichiers de L09, son Git folder de L08, son dossier `formation` et son schéma personnel. Cette suppression est définitive.
+**Relisez la liste `apprenants` avant de lancer.** `nettoyer` supprime le travail de **toutes** les adresses de la liste, quelle que soit l'étiquette `--session`. Si un autre groupe y figure encore, son travail disparaît aussi : ne gardez dans la liste que les apprenants de la session terminée. À l'inverse, une adresse retirée de la liste n'est pas nettoyée. Pour chaque apprenant et pour le compte de test, la commande supprime ses jobs (`l06-…`, `l07-…`, `l09-…`), ses fichiers de L09, son Git folder de L08, son dossier `formation` et son schéma personnel. Cette suppression est définitive.
 
 Restent en place, pour la session suivante : le warehouse, le catalog `formation` avec son schéma partagé `commun`, le dossier `/Workspace/formation` et le compte de test.
 
