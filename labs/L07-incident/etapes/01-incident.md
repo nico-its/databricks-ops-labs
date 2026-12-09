@@ -3,9 +3,11 @@
 Objectif : lire l'erreur d'un run en échec, relancer le job avec la bonne valeur, consigner la cause.
 
 Votre identifiant est `<slug>` : dans votre notebook, il est déjà en place dans les requêtes. Sur GitHub, la page apprenant dit comment le trouver.
+
 Prérequis : le job `l07-<slug>` est créé par le formateur ; s'il est absent de **Jobs & Pipelines**, prévenez-le.
-Il existe déjà : il compte les lignes d'une table et écrit le résultat dans
-``formation.`<slug>`.l07_sortie``.
+
+Le job `l07-<slug>` compte les lignes d'une table et écrit le résultat dans
+``formation.`<slug>`.l07_sortie ``.
 
 1. Dans **Jobs & Pipelines**, ouvrez `l07-<slug>` et cliquez **Run now**. Le run échoue.
 

@@ -7,7 +7,7 @@ Votre identifiant est `<slug>` : dans votre notebook, il est déjà en place dan
 1. Ouvrez le workspace. Dans la barre latérale, repérez **Workspace**, **Catalog**, **SQL Editor**,
    **Jobs & Pipelines** et **Compute**. Cliquez sur chacun une fois.
 2. Dans **Catalog**, dépliez le catalog `formation` : vous y voyez le schéma `commun` (partagé,
-   en lecture) et votre schéma personnel `formation.`<slug>`` (vous y avez tous les droits).
+   en lecture) et votre schéma personnel ``formation.`<slug>` `` (vous y avez tous les droits).
 3. Ouvrez **SQL Editor**, choisissez le SQL warehouse proposé (s'il est arrêté, il démarre en
    une minute environ).
 4. (Facultatif) Ouvrez l'**Assistant** (icône étincelle) si votre workspace l'a activé et demandez-lui

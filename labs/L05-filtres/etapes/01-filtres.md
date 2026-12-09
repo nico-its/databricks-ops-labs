@@ -32,7 +32,7 @@ Votre identifiant est `<slug>` : dans votre notebook, il est déjà en place dan
    ALTER TABLE formation.`<slug>`.clients ALTER COLUMN email SET MASK formation.`<slug>`.m_email;
    ```
 
-4. Lisez `SELECT * FROM formation.`<slug>`.clients` : vous voyez seulement les lignes
+4. Lisez ``SELECT * FROM formation.`<slug>`.clients `` : vous voyez seulement les lignes
    `nord`, e-mail masqué (`***`). Dans **Catalog**, ouvrez `clients` : le filtre et le masque
    apparaissent dans **Overview**.
 
