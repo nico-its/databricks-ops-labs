@@ -94,7 +94,10 @@ class FauxWorkspace:
             self.importes.add(args[2])
             self.existe.add("notebook")
         if a == "workspace delete" and "--recursive" in args:
-            self.importes = {c for c in self.importes if c != args[2] and not c.startswith(args[2] + "/")}
+            restants = {c for c in self.importes if c != args[2] and not c.startswith(args[2] + "/")}
+            if restants == self.importes and args[2].startswith("/Users/"):  # message réel relevé le 2026-12-09
+                return Resultat(1, [], f"Error: Path ({args[2]}) doesn't exist.")
+            self.importes = restants
         if a == "repos list":  # vide sur le workspace réel : le code ne doit pas s'y fier
             return Resultat(0, [["[]"]], "")
         if a == "workspace list":

@@ -608,9 +608,11 @@ def test_reinitialiser_recree_cahiers(ws, capsys):
     assert "dossier formation de x supprimé" in err and "notebook L01-visite de x créé" in err
 
 
-def test_suppression_cahiers_absents(ws, monkeypatch, capsys):
+@pytest.mark.parametrize("message", ["Error: Path (/Users/x@x.fr/formation) doesn't exist.",  # relevé réel 2026-12-09
+                                     "RESOURCE_DOES_NOT_EXIST"])
+def test_suppression_cahiers_absents(ws, monkeypatch, capsys, message):
     cfg = _cfg(["x@x.fr"])
-    _remplacer(ws, monkeypatch, "workspace delete /Users/x@x.fr/formation ", Resultat(1, [], "RESOURCE_DOES_NOT_EXIST"))
+    _remplacer(ws, monkeypatch, "workspace delete /Users/x@x.fr/formation ", Resultat(1, [], message))
     assert preparer.reinitialiser(cfg, "x@x.fr") == 0
     assert "dossier formation de x absent" in capsys.readouterr().err
 

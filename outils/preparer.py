@@ -384,7 +384,8 @@ def supprimer_objets(cfg: Config, email: str) -> None:
             _supprimer_depots(cfg, email, s)
         elif genre == "dossier":
             r = executer_cmd(cfg.profil_formateur, ["workspace", "delete", f"/Users/{email}/{prefixe}", "--recursive"])
-            if r.code and "RESOURCE_DOES_NOT_EXIST" in r.message:
+            # CLI réelle : « Error: Path (…) doesn't exist. », sans RESOURCE_DOES_NOT_EXIST (relevé 2026-12-09).
+            if r.code and ("doesn't exist" in r.message or "RESOURCE_DOES_NOT_EXIST" in r.message):
                 journal("net", f"dossier {prefixe} de {s} absent")
             else:
                 _ok(r)
