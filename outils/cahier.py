@@ -46,7 +46,7 @@ def _cellules(texte: str) -> list[str]:
     return cellules
 
 
-def _controle(lab: Lab, dossier: Path) -> list[str]:
+def _controle(lab: Lab) -> list[str]:
     cellules = []
     for c in lab.controles:
         texte = c.chemin.read_text(encoding="utf-8")
@@ -71,7 +71,7 @@ def generer(lab: Lab, dossier: Path, slug: str) -> str:
             if "<votre_schéma>" in texte:
                 raise ErreurFormat(f"ancien jeton <votre_schéma> dans {etape.name}")
             cellules += [c.replace("<slug>", slug) for c in _cellules(texte)]
-        controle = _controle(lab, dossier)
+        controle = _controle(lab)
     except (OSError, ErreurFormat) as e:
         raise ErreurFormat(f"étape illisible ({lab.id}) : {e}") from e
     return SEPARATEUR.join([ENTETE] + cellules + controle)
