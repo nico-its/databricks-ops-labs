@@ -119,3 +119,19 @@ def test_controle_py_sans_entete_garde_premiere_ligne(tmp_path):
     lab = _lab_py(tmp_path)
     cellule = generer(lab, tmp_path, "s").rsplit(SEP + "\n\n", 1)[1].splitlines()
     assert cellule[1:] == ["-- MAGIC x = 1", "-- MAGIC print(x)"]
+
+
+# Value: protects=étape disparue après chargement -> ErreurFormat nommant le lab (code 7), pas une trace OSError; fails_when=OSError retiré du except de generer; why_new=seuls bloc non fermé et ancien jeton passent par ce except; seam=none; no_claim=fichier non UTF-8 (UnicodeDecodeError, non couvert)
+def test_etape_absente_erreur_format(tmp_path):
+    lab = _lab(tmp_path, "# T\n")
+    (tmp_path / "etapes" / "01.md").unlink()
+    with pytest.raises(ErreurFormat, match=r"étape illisible \(LX\)"):
+        generer(lab, tmp_path, "s")
+
+
+# Value: protects=étape non UTF-8 -> ErreurFormat « étape illisible » (code 7), pas une trace; fails_when=generer n'attrape plus UnicodeDecodeError; why_new=aucun test d'encodage; seam=none; no_claim=none beyond protects
+def test_etape_non_utf8_erreur_format(tmp_path):
+    lab = _lab(tmp_path, "# T\n")
+    (tmp_path / "etapes" / "01.md").write_bytes("# Étape\n".encode("latin-1"))
+    with pytest.raises(ErreurFormat, match=r"étape illisible \(LX\)"):
+        generer(lab, tmp_path, "s")

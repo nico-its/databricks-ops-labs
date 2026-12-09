@@ -72,6 +72,6 @@ def generer(lab: Lab, dossier: Path, slug: str) -> str:
                 raise ErreurFormat(f"ancien jeton <votre_schéma> dans {etape.name}")
             cellules += [c.replace("<slug>", slug) for c in _cellules(texte)]
         controle = _controle(lab)
-    except (OSError, ErreurFormat) as e:
+    except (OSError, UnicodeDecodeError, ErreurFormat) as e:
         raise ErreurFormat(f"étape illisible ({lab.id}) : {e}") from e
     return SEPARATEUR.join([ENTETE] + cellules + controle)
