@@ -1,0 +1,80 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+RACINE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RACINE / "outils"))
+from cahier import generer  # noqa: E402
+from config import ErreurFormat  # noqa: E402
+from lab import charger_lab  # noqa: E402
+
+LABS = sorted(p.parent for p in (RACINE / "labs").glob("*/lab.toml"))
+SEP = "-- COMMAND ----------"
+
+
+@pytest.mark.parametrize("d", LABS, ids=lambda d: d.name)
+def test_controle_identique(d):
+    lab = charger_lab(d); out = generer(lab, d, "a_b"); c = lab.controles[0]
+    texte = c.chemin.read_text(encoding="utf-8")
+    if c.sorte == "sql":
+        assert out.endswith(SEP + "\n\n" + texte)  # cellule à part entière, octet pour octet
+    elif c.sorte == "notebook":
+        cellule = out.rsplit(SEP + "\n\n", 1)[1]
+        lignes = cellule.splitlines()
+        assert lignes[0] == "-- MAGIC %python"
+        assert "\n".join(l.removeprefix("-- MAGIC ").removeprefix("-- MAGIC") for l in lignes[1:]) \
+            == "\n".join(texte.splitlines()[1:])  # sans « # Databricks notebook source »
+    else:
+        assert f"bash labs/{d.name}/controles/01.sh" in out
+
+
+@pytest.mark.parametrize("d", LABS, ids=lambda d: d.name)
+def test_slug_substitue(d):
+    lab = charger_lab(d); out = generer(lab, d, "a_b")
+    corps = out.rsplit(SEP, 1)[0]
+    assert out.startswith("-- Databricks notebook source\n") and "<slug>" not in corps
+
+
+def _lab(tmp_path, etape):
+    (tmp_path / "etapes").mkdir()
+    (tmp_path / "controles").mkdir()
+    (tmp_path / "corriges").mkdir()
+    (tmp_path / "etapes" / "01.md").write_text(etape, encoding="utf-8")
+    (tmp_path / "controles" / "01.sql").write_text("SELECT 'OK';\n")
+    (tmp_path / "corriges" / "01.sql").write_text("SELECT 1;\n")
+    (tmp_path / "lab.toml").write_text(
+        'id = "LX"\ntitre = "t"\njour = "J1"\nduree_min = 5\netapes = ["etapes/01.md"]\n'
+        'droits = []\n[[controles]]\nnumero = 1\nfichier = "controles/01.sql"\n')
+    return charger_lab(tmp_path)
+
+
+def test_bloc_sql_devient_cellule(tmp_path):
+    lab = _lab(tmp_path, "# T\n\n1. Faites :\n\n   ```sql\n   SELECT 1;\n     SELECT 2;\n   ```\n")
+    out = generer(lab, tmp_path, "s")
+    assert f"{SEP}\n\nSELECT 1;\n  SELECT 2;\n\n{SEP}" in out
+    assert "-- MAGIC ```sql" not in out
+
+
+def test_bloc_sql_editeur_reste_markdown(tmp_path):
+    lab = _lab(tmp_path, "# T\n\n```sql editeur\nSELECT 1;\n```\n")
+    out = generer(lab, tmp_path, "s")
+    assert "-- MAGIC ```sql editeur\n-- MAGIC SELECT 1;\n-- MAGIC ```" in out
+
+
+def test_bloc_non_ferme(tmp_path):
+    lab = _lab(tmp_path, "# T\n\n```sql\nSELECT 1;\n")
+    with pytest.raises(ErreurFormat, match="LX"):
+        generer(lab, tmp_path, "s")
+
+
+def test_ancien_jeton_refuse(tmp_path):
+    lab = _lab(tmp_path, "# T\n\nUtilisez <votre_schéma>.\n")
+    with pytest.raises(ErreurFormat):
+        generer(lab, tmp_path, "s")
+
+
+def test_a_completer_conserve():
+    d = RACINE / "labs" / "L04-grants-audit"
+    out = generer(charger_lab(d), d, "a_b")
+    assert "<à compléter>;" in out

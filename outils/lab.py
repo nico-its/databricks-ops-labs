@@ -37,6 +37,7 @@ class Lab:
     corriges: dict[int, Path]
     negatifs: list[Negatif]
     attente_ok_s: int = 0
+    etapes: tuple[Path, ...] = ()
 
 
 def _existant(dossier: Path, rel: str) -> Path:
@@ -71,8 +72,7 @@ def charger_lab(dossier: Path) -> Lab:
         attente = _entier(t.get("attente_ok_s", 0), "attente_ok_s")
         if attente < 0:
             raise ErreurFormat("attente_ok_s: entier positif attendu")
-        for e in t["etapes"]:
-            _existant(dossier, e)
+        etapes = tuple(_existant(dossier, e) for e in t["etapes"])
         controles = []
         corriges = {}
         for c in t["controles"]:
@@ -109,7 +109,7 @@ def charger_lab(dossier: Path) -> Lab:
                 raise ErreurFormat(f"{g['script']}: motif doit être une chaîne non vide")
             negatifs.append(Negatif(_existant(dossier, g["script"]), list(echecs), motif))
         return Lab(t["id"], t["titre"], jour, duree, list(droits),
-                   controles, corriges, negatifs, attente)
+                   controles, corriges, negatifs, attente, etapes)
     except (OSError, tomllib.TOMLDecodeError, KeyError, TypeError) as e:
         raise ErreurFormat(f"lab illisible ({dossier.name}): {e!r}") from e
 
